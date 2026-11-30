@@ -13098,11 +13098,12 @@ button.partner-open-price-save svg {
 .hull-model-picker select { width: auto; max-width: 100%; flex: 1 1 200px; margin: 0; }
 .hull-model-picker button { margin: 0; }
 
-.hull-defect-details {min-width:200px;max-width:420px;white-space:normal;}
-.hull-defect-details summary {cursor:pointer;}
-.hull-defect-gallery {display:flex;flex-wrap:wrap;gap:10px;margin:12px 0;}
-.hull-defect-gallery img {display:block;width:100px;height:80px;object-fit:cover;border-radius:6px;}
-.hull-defect-gallery button {margin-top:5px;font-size:12px;padding:5px 8px;}
 .hull-defect-upload label {display:flex;flex-direction:column;gap:8px;}
 .hull-defect-upload input {max-width:100%;}
 #defect-modal .modal-box {max-height:85vh;overflow-y:auto;}
+
+.hull-defect-photo-button svg {width:20px;height:20px;}
+.hull-defect-tools {display:flex;flex-direction:column;gap:16px;margin-top:16px;}
+.hull-defect-tools form[hidden] {display:none;}
+
+#photo-modal.hull-defect-viewer #photo-modal-comment {flex:0 0 auto;overflow:visible;}

@@ -49,7 +49,7 @@ class HullDefectPhotoTests(fixture.TuningHullTemplateTests):
         defect_id = response.json['id']
         photo = self.photos()[0]
         self.assertTrue(os.path.isfile(os.path.join(self.private.name, photo['filename'])))
-        self.assertIn('Фотографии (2)', self.page())
+        self.assertIn('Открыть фото (2)', self.page())
         self.assertEqual(self.client.get(f'/tuning/diagnostics/hull/photos/{photo["id"]}', buffered=True).status_code, 200)
         self.assertEqual(self.client.post(f'/tuning/diagnostics/hull/{self.sheet_id}/defect/{defect_id}/photos', data={'photos': [self.image()]}).status_code, 200)
         self.assertEqual(len(self.photos()), 3)
@@ -84,7 +84,7 @@ class HullDefectPhotoTests(fixture.TuningHullTemplateTests):
         self.addCleanup(cleanup_client)
         self.assertEqual(self.client.get(f'/client/{token}/hull-photos/{photo["id"]}', buffered=True).status_code, 200)
         self.assertEqual(self.client.get(f'/client/invalid-token/hull-photos/{photo["id"]}').status_code, 404)
-        self.assertIn('Фотографии (1)', self.client.get(f'/client/{token}/hull-sheet/{self.sheet_id}').get_data(as_text=True))
+        self.assertIn('Открыть фото (1)', self.client.get(f'/client/{token}/hull-sheet/{self.sheet_id}').get_data(as_text=True))
         anonymous = m.app.test_client()
         self.assertEqual(anonymous.get(f'/tuning/diagnostics/hull/photos/{photo["id"]}').status_code, 302)
         self.assertEqual(anonymous.post(f'/tuning/diagnostics/hull/{self.sheet_id}/defect/add').status_code, 302)

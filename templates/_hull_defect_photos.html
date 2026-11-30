@@ -1,20 +1,27 @@
-<details class="hull-defect-details" id="hull-defect-{{ d.id }}">
-  <summary>Фотографии ({{ defect_photos.get(d.id, [])|length }})</summary>
-  <div class="hull-defect-gallery" data-photo-description="{{ d.view|hull_view_label }} · {{ d.defect_type }} · {{ d.defect_size }}">
-    {% for photo in defect_photos.get(d.id, []) %}
-    <div>
-      {% set photo_url = url_for('client_hull_defect_photo', token=token, photo_id=photo.id) if token is defined else url_for('admin_hull_defect_photo', photo_id=photo.id) %}
-      <a href="{{ photo_url }}" class="hull-defect-photo-link"><img src="{{ photo_url }}" loading="lazy" alt="{{ d.defect_type }} · {{ d.defect_size }} — фото {{ loop.index }}"></a>
-      {% if token is not defined %}<form action="{{ url_for('delete_hull_defect_photo', photo_id=photo.id) }}" method="post" onsubmit="return confirm('Убрать фотографию из отметки?');"><button type="submit" class="btn-secondary">Убрать</button></form>{% endif %}
-    </div>
-    {% else %}<p class="hint">Фотографий пока нет.</p>{% endfor %}
-  </div>
+<button type="button" class="icon-btn hull-defect-photo-button" onclick="openHullDefect({{ d.id }})" title="Открыть фото ({{ defect_photos.get(d.id, [])|length }})" aria-label="Открыть фото дефекта: {{ d.defect_type }} ({{ defect_photos.get(d.id, [])|length }})">
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M1.6 10S4.8 4.5 10 4.5 18.4 10 18.4 10 15.2 15.5 10 15.5 1.6 10 1.6 10z"/>
+    <circle cx="10" cy="10" r="2.4"/>
+  </svg>
+</button>
+<div hidden id="hull-defect-{{ d.id }}" data-photo-description="{{ d.view|hull_view_label }} · {{ d.defect_type }} · {{ d.defect_size }}">
+  {% for photo in defect_photos.get(d.id, []) %}
+    {% set photo_url = url_for('client_hull_defect_photo', token=token, photo_id=photo.id) if token is defined else url_for('admin_hull_defect_photo', photo_id=photo.id) %}
+    <a href="{{ photo_url }}" data-hull-photo data-alt="{{ d.defect_type }} · {{ d.defect_size }} — фото {{ loop.index }}"></a>
+  {% endfor %}
   {% if token is not defined %}
-  <form action="{{ url_for('upload_hull_defect_photos', sheet_id=sheet.id, defect_id=d.id) }}" method="post" enctype="multipart/form-data" class="hull-defect-upload">
-    <label>Добавить фотографии<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></label>
-    <p class="hint">До 10 фотографий за раз, до 10 МБ каждая.</p>
-    <button type="submit">Загрузить</button>
-    <p class="hint" role="status"></p>
-  </form>
+  <div class="hull-defect-tools">
+    {% for photo in defect_photos.get(d.id, []) %}
+    <form action="{{ url_for('delete_hull_defect_photo', photo_id=photo.id) }}" data-photo-delete-index="{{ loop.index0 }}" method="post" onsubmit="return confirm('Убрать фотографию из отметки?');">
+      <button type="submit" class="btn-secondary">Убрать фотографию</button>
+    </form>
+    {% endfor %}
+    <form action="{{ url_for('upload_hull_defect_photos', sheet_id=sheet.id, defect_id=d.id) }}" method="post" enctype="multipart/form-data" class="hull-defect-upload" data-defect-id="{{ d.id }}">
+      <label>Добавить фотографии<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></label>
+      <p class="hint">До 10 фотографий за раз, до 10 МБ каждая.</p>
+      <button type="submit">Загрузить</button>
+      <p class="hint" role="status"></p>
+    </form>
+  </div>
   {% endif %}
-</details>
+</div>
