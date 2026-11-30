@@ -13080,3 +13080,6 @@ button.partner-open-price-save svg {
   .tuning-order-summary { grid-template-columns: minmax(0,.55fr) minmax(0,.9fr) minmax(0,1.3fr) minmax(0,1.7fr) minmax(0,1fr); }
   .tuning-order-summary .order-summary-item { min-width: 0; overflow-wrap: anywhere; }
 }
+
+.tuning-calendar-card.is-selected { outline: 3px solid #ffcf40; outline-offset: -3px; }
+.tuning-selection-box { position: fixed; z-index: 2900; pointer-events: none; border: 2px solid #287fa8; background: rgba(40,127,168,.18); }

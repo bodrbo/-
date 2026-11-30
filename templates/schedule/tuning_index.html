@@ -1615,60 +1615,88 @@ function paintTaskStatus(taskId, status) {
     document.getElementById('taskEditorStatus').value = status;
   }
 }
+var selectedTasks = new Set();
+function refreshTaskSelection() {
+  document.querySelectorAll('.tuning-calendar-card[data-editor]').forEach(function (card) {
+    card.classList.toggle('is-selected', selectedTasks.has(JSON.parse(card.dataset.editor).task_id));
+  });
+}
 function openTaskStatusMenu(event, card) {
-  if (event.target.closest('a') || tuningDrag || tuningDragSaving || taskStatusSaving) return;
-  event.preventDefault();
-  event.stopPropagation();
-  closeTaskStatusMenu();
+  if (tuningDrag || tuningDragSaving || taskStatusSaving) return;
+  event.preventDefault(); event.stopPropagation(); closeTaskStatusMenu();
   var task = JSON.parse(card.dataset.editor);
+  if (!selectedTasks.has(task.task_id)) { selectedTasks.clear(); selectedTasks.add(task.task_id); }
+  refreshTaskSelection();
+  var ids = Array.from(selectedTasks);
   var menu = document.createElement('div');
   menu.className = 'tuning-task-status-menu';
-  menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Статус задачи');
-  taskStatusChoices.forEach(function (choice) {
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = choice.label;
-    button.setAttribute('role', 'menuitemradio');
-    button.setAttribute('aria-checked', choice.value === task.status ? 'true' : 'false');
-    button.disabled = choice.value === task.status;
-    button.addEventListener('click', function () {
-      if (taskStatusSaving) return;
-      taskStatusSaving = true;
-      var previousStatus = task.status;
+  var heading = document.createElement('div');
+  heading.textContent = 'Выбрано задач: ' + ids.length;
+  heading.style.padding = '8px 12px'; menu.appendChild(heading);
+  function action(label, status) {
+    var button = document.createElement('button'); button.type = 'button'; button.textContent = label;
+    button.onclick = async function () {
       closeTaskStatusMenu();
-      paintTaskStatus(task.task_id, choice.value);
-      fetch('/schedule/tuning/tasks/' + task.task_id + '/status', {
-        method: 'POST', credentials: 'same-origin',
-        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-        body: JSON.stringify({status: choice.value})
-      }).then(function (response) {
-        return response.json().then(function (data) {
-          if (!response.ok || !data.ok) throw new Error(data.message || 'Не удалось изменить статус.');
-          paintTaskStatus(task.task_id, data.status);
-          taskStatusSaving = false;
-          showTuningNotice(data.message || 'Статус сохранён.', true);
-        });
-      }).catch(function (error) {
-        paintTaskStatus(task.task_id, previousStatus);
-        taskStatusSaving = false;
-        showTuningNotice(error.message || 'Не удалось изменить статус.', false);
-      });
-    });
+      if (status === null && !confirm('Удалить выбранные задачи (' + ids.length + ')?')) return;
+      taskStatusSaving = true;
+      var errors = [];
+      for (var id of ids) {
+        try {
+          var response = await fetch('/schedule/tuning/tasks/' + id + (status === null ? '/delete' : '/status'), {
+            method: 'POST', credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+            body: JSON.stringify({status: status})
+          });
+          var data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.message || 'Не удалось сохранить');
+          if (status !== null) paintTaskStatus(id, data.status);
+          else {
+            document.querySelectorAll('.tuning-calendar-card[data-editor]').forEach(function (c) {
+              if (JSON.parse(c.dataset.editor).task_id === id) c.remove();
+            });
+            selectedTasks.delete(id);
+          }
+        } catch (error) { errors.push('Задача №' + id + ': ' + error.message); }
+      }
+      taskStatusSaving = false; refreshTaskSelection();
+      showTuningNotice(errors.length ? errors.join(' ') : 'Изменения сохранены.', !errors.length);
+    };
     menu.appendChild(button);
-  });
-  document.body.appendChild(menu);
-  taskStatusMenu = menu;
-  menu.style.left = Math.max(4, Math.min(event.clientX, window.innerWidth - menu.offsetWidth - 4)) + 'px';
-  menu.style.top = Math.max(4, Math.min(event.clientY, window.innerHeight - menu.offsetHeight - 4)) + 'px';
-  var first = menu.querySelector('button:not(:disabled)');
-  if (first) first.focus();
+  }
+  taskStatusChoices.forEach(function (choice) { action(choice.label, choice.value); });
+  action('Удалить', null);
+  document.body.appendChild(menu); taskStatusMenu = menu;
+  menu.style.left = Math.max(4, Math.min(event.clientX, innerWidth - menu.offsetWidth - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(event.clientY, innerHeight - menu.offsetHeight - 4)) + 'px';
 }
+// Start a selection on empty calendar space; dragging a card still moves it.
+document.querySelector('.tuning-calendar-columns')?.addEventListener('pointerdown', function (event) {
+  if (event.button !== 0 || event.pointerType !== 'mouse' || event.target.closest('.tuning-calendar-card, .tuning-calendar-break') || taskStatusSaving) return;
+  var x = event.clientX, y = event.clientY, box = null;
+  function move(e) {
+    if (!box && Math.hypot(e.clientX-x, e.clientY-y) < 6) return;
+    if (!box) { box = document.createElement('div'); box.className = 'tuning-selection-box'; document.body.appendChild(box); }
+    e.preventDefault();
+    var left=Math.min(x,e.clientX), top=Math.min(y,e.clientY), right=Math.max(x,e.clientX), bottom=Math.max(y,e.clientY);
+    Object.assign(box.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
+    selectedTasks.clear();
+    document.querySelectorAll('.tuning-calendar-card[data-editor]').forEach(function(c) {
+      var r=c.getBoundingClientRect();
+      if(r.left<right && r.right>left && r.top<bottom && r.bottom>top) selectedTasks.add(JSON.parse(c.dataset.editor).task_id);
+    });
+    refreshTaskSelection();
+  }
+  function end() {
+    document.removeEventListener('pointermove',move); document.removeEventListener('pointerup',end); document.removeEventListener('pointercancel',end);
+    if(box) { box.remove(); tuningSuppressClick=true; setTimeout(function(){tuningSuppressClick=false;},100); }
+  }
+  document.addEventListener('pointermove',move); document.addEventListener('pointerup',end); document.addEventListener('pointercancel',end);
+});
 document.addEventListener('pointerdown', function (event) {
   if (taskStatusMenu && !taskStatusMenu.contains(event.target)) closeTaskStatusMenu();
 });
 document.addEventListener('keydown', function (event) {
-  if (event.key === 'Escape') closeTaskStatusMenu();
+  if (event.key === 'Escape') { closeTaskStatusMenu(); selectedTasks.clear(); refreshTaskSelection(); }
 });
 window.addEventListener('resize', closeTaskStatusMenu);
 window.addEventListener('scroll', closeTaskStatusMenu, true);
@@ -1785,7 +1813,7 @@ document.addEventListener('keydown', function (event) {
 
 document.querySelectorAll('.tuning-calendar-column').forEach(function (column) {
   column.addEventListener('click', function (event) {
-    if (event.target.closest('.tuning-calendar-card, .tuning-calendar-break') || tuningDrag || tuningDragSaving) return;
+    if (tuningSuppressClick || event.target.closest('.tuning-calendar-card, .tuning-calendar-break') || tuningDrag || tuningDragSaving) return;
     var rect = column.getBoundingClientRect();
     var minutes = TUNING_GRID_START + (event.clientY - rect.top) / TUNING_PX;
     openSlotChoice(column.dataset.employeeName, column.dataset.employeeId, minutes);

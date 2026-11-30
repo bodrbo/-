@@ -337,6 +337,8 @@ def create_tuning_schedule_blueprint(
             get_db(), task_id,
             revoke_order_assignment or (lambda *_args: (False, "Удаление недоступно.")),
         )
+        if wants_json():
+            return jsonify({"ok": bool(success), "message": message}), (200 if success else 400)
         set_notice(message, success)
         return redirect_to_day(day)
 
