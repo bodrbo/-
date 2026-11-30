@@ -1658,7 +1658,7 @@ function openTaskStatusMenu(event, card) {
           }
         } catch (error) { errors.push('Задача №' + id + ': ' + error.message); }
       }
-      taskStatusSaving = false; refreshTaskSelection();
+      taskStatusSaving = false; selectedTasks.clear(); refreshTaskSelection();
       showTuningNotice(errors.length ? errors.join(' ') : 'Изменения сохранены.', !errors.length);
     };
     menu.appendChild(button);
