@@ -346,7 +346,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-11-30-hull-templates"
+DEMO_TENANT_SCHEMA_REVISION = "2026-11-30-hull-defect-photos"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -12201,9 +12201,102 @@ def hull_diagnostic_sheet(sheet_id):
 
     return render_template(
         "hull_diagnostic_sheet.html", sheet=sheet, defects_by_view=defects_by_view,
-        defects=defects, active_page="tuning", sub_page="diagnostics", diag_page="hull",
+        defects=defects, defect_photos=_hull_defect_photos(db, sheet_id), active_page="tuning", sub_page="diagnostics", diag_page="hull",
         **_hull_template_context(db, sheet),
     )
+
+
+def _hull_defect_photos(db, sheet_id):
+    result = {}
+    for photo in db.execute('SELECT p.* FROM hull_defect_photos p JOIN hull_diagnostic_defects d ON d.id=p.defect_id WHERE d.sheet_id=? ORDER BY p.id', (sheet_id,)):
+        result.setdefault(photo['defect_id'], []).append(photo)
+    return result
+
+
+def _save_hull_defect_uploads(files):
+    from PIL import Image, ImageOps, UnidentifiedImageError
+    import io
+    files = [f for f in files if f.filename]
+    if len(files) > 10:
+        raise ValueError('За один раз можно загрузить до 10 фотографий.')
+    prepared = []
+    for file in files:
+        if os.path.splitext(file.filename)[1].lower() not in WORK_PHOTO_EXTENSIONS:
+            raise ValueError('Выберите фотографии JPG, PNG или WebP.')
+        data = file.read(10 * 1024 * 1024 + 1)
+        if len(data) > 10 * 1024 * 1024:
+            raise ValueError('Размер каждой фотографии — не более 10 МБ.')
+        try:
+            with Image.open(io.BytesIO(data)) as image:
+                if image.width * image.height > 20000000:
+                    raise ValueError('Слишком большое разрешение фотографии.')
+                image = ImageOps.exif_transpose(image).convert('RGB')
+                image.thumbnail((2400, 2400))
+                output = io.BytesIO()
+                image.save(output, 'JPEG', quality=88)
+                prepared.append(output.getvalue())
+        except (OSError, UnidentifiedImageError, Image.DecompressionBombError):
+            raise ValueError('Не удалось прочитать фотографию. Выберите другой файл.')
+    directory = os.path.join(_work_photo_directory(), 'hull_defects')
+    filenames = []
+    try:
+        if prepared:
+            os.makedirs(directory, exist_ok=True)
+        for data in prepared:
+            filename = secrets.token_hex(16) + '.jpg'
+            with open(os.path.join(directory, filename), 'wb') as target:
+                target.write(data)
+            filenames.append('hull_defects/' + filename)
+    except OSError:
+        for filename in filenames:
+            os.unlink(os.path.join(_work_photo_directory(), filename))
+        raise ValueError('Не удалось сохранить фотографии. Попробуйте ещё раз.')
+    return filenames
+
+
+@app.route('/tuning/diagnostics/hull/<int:sheet_id>/defect/<int:defect_id>/photos', methods=['POST'])
+@admin_login_required
+def upload_hull_defect_photos(sheet_id, defect_id):
+    db = get_db()
+    if not db.execute('SELECT id FROM hull_diagnostic_defects WHERE id=? AND sheet_id=?', (defect_id, sheet_id)).fetchone():
+        abort(404)
+    try:
+        filenames = _save_hull_defect_uploads(request.files.getlist('photos'))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    for filename in filenames:
+        db.execute('INSERT INTO hull_defect_photos (defect_id, filename) VALUES (?, ?)', (defect_id, filename))
+    db.commit()
+    return jsonify(ok=True)
+
+
+@app.route('/tuning/diagnostics/hull/photos/<int:photo_id>/delete', methods=['POST'])
+@admin_login_required
+def delete_hull_defect_photo(photo_id):
+    db = get_db()
+    photo = db.execute('SELECT p.id, d.sheet_id FROM hull_defect_photos p JOIN hull_diagnostic_defects d ON d.id=p.defect_id WHERE p.id=?', (photo_id,)).fetchone()
+    if photo is None:
+        abort(404)
+    db.execute('DELETE FROM hull_defect_photos WHERE id=?', (photo_id,))
+    db.commit()
+    return redirect(url_for('hull_diagnostic_sheet', sheet_id=photo['sheet_id']))
+
+
+@app.route('/tuning/diagnostics/hull/photos/<int:photo_id>')
+@admin_login_required
+def admin_hull_defect_photo(photo_id):
+    photo = get_db().execute('SELECT p.* FROM hull_defect_photos p JOIN hull_diagnostic_defects d ON d.id=p.defect_id WHERE p.id=?', (photo_id,)).fetchone()
+    if photo is None:
+        abort(404)
+    return _work_photo_response(photo)
+
+
+@app.route('/client/<token>/hull-photos/<int:photo_id>')
+def client_hull_defect_photo(token, photo_id):
+    photo = get_db().execute('SELECT p.* FROM hull_defect_photos p JOIN hull_diagnostic_defects d ON d.id=p.defect_id JOIN hull_diagnostic_sheets s ON s.id=d.sheet_id JOIN tuning_orders o ON o.id=s.tuning_order_id JOIN clients c ON c.id=o.client_id WHERE p.id=? AND c.token=?', (photo_id, token)).fetchone()
+    if photo is None:
+        abort(404)
+    return _work_photo_response(photo)
 
 
 @app.route("/tuning/diagnostics/hull/<int:sheet_id>/defect/add", methods=["POST"])
@@ -12235,6 +12328,11 @@ def add_hull_diagnostic_defect(sheet_id):
     if not defect_size:
         return jsonify({"error": "Укажите размер дефекта."}), 400
 
+    try:
+        filenames = _save_hull_defect_uploads(request.files.getlist('photos'))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     cur = db.execute(
         "INSERT INTO hull_diagnostic_defects "
@@ -12242,6 +12340,8 @@ def add_hull_diagnostic_defect(sheet_id):
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (sheet_id, view, x_pct, y_pct, defect_type, defect_size, now),
     )
+    for filename in filenames:
+        db.execute('INSERT INTO hull_defect_photos (defect_id, filename) VALUES (?, ?)', (cur.lastrowid, filename))
     db.commit()
     return jsonify({
         "id": cur.lastrowid, "view": view, "x_pct": x_pct, "y_pct": y_pct,
@@ -12253,6 +12353,7 @@ def add_hull_diagnostic_defect(sheet_id):
 @admin_login_required
 def delete_hull_diagnostic_defect(sheet_id, defect_id):
     db = get_db()
+    db.execute('DELETE FROM hull_defect_photos WHERE defect_id IN (SELECT id FROM hull_diagnostic_defects WHERE id=? AND sheet_id=?)', (defect_id, sheet_id))
     db.execute(
         "DELETE FROM hull_diagnostic_defects WHERE id = ? AND sheet_id = ?",
         (defect_id, sheet_id),
@@ -17373,7 +17474,7 @@ def client_hull_diagnostic_sheet(token, sheet_id):
 
     return render_template(
         "hull_diagnostic_sheet_client.html", sheet=sheet, defects_by_view=defects_by_view,
-        defects=defects, token=token,
+        defects=defects, token=token, defect_photos=_hull_defect_photos(db, sheet_id),
         **_hull_template_context(db, sheet),
     )
 

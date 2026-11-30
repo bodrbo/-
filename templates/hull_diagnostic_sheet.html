@@ -97,7 +97,7 @@
         <div class="hull-canvas" onclick="onHullCanvasClick(event, 'bottom')">
           {{ hull_template_image('bottom', hull_template_images) }}
           {% for d in defects_by_view.bottom %}
-          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation()">
+          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation(); openHullDefect({{ d.id }})" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHullDefect({{ d.id }});}" aria-label="Открыть дефект: {{ d.defect_type }}">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
           </div>
           {% endfor %}
@@ -109,7 +109,7 @@
         <div class="hull-canvas" onclick="onHullCanvasClick(event, 'top')">
           {{ hull_template_image('top', hull_template_images) }}
           {% for d in defects_by_view.top %}
-          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation()">
+          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation(); openHullDefect({{ d.id }})" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHullDefect({{ d.id }});}" aria-label="Открыть дефект: {{ d.defect_type }}">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
           </div>
           {% endfor %}
@@ -121,7 +121,7 @@
         <div class="hull-canvas{{ ' hull-canvas-mirror' if not hull_template_images.get('left') }}" onclick="onHullCanvasClick(event, 'left')">
           {{ hull_template_image('left', hull_template_images) }}
           {% for d in defects_by_view.left %}
-          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation()">
+          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation(); openHullDefect({{ d.id }})" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHullDefect({{ d.id }});}" aria-label="Открыть дефект: {{ d.defect_type }}">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
           </div>
           {% endfor %}
@@ -133,7 +133,7 @@
         <div class="hull-canvas" onclick="onHullCanvasClick(event, 'right')">
           {{ hull_template_image('right', hull_template_images) }}
           {% for d in defects_by_view.right %}
-          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation()">
+          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation(); openHullDefect({{ d.id }})" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHullDefect({{ d.id }});}" aria-label="Открыть дефект: {{ d.defect_type }}">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
           </div>
           {% endfor %}
@@ -154,6 +154,7 @@
             <th>Тип дефекта</th>
             <th>Размер</th>
             <th>Отмечен</th>
+            <th>Фотографии</th>
             <th></th>
           </tr>
         </thead>
@@ -164,6 +165,7 @@
             <td>{{ d.defect_type }}</td>
             <td>{{ d.defect_size }}</td>
             <td class="muted">{{ d.created_at[:10]|ru_date }}</td>
+            <td>{% include '_hull_defect_photos.html' %}</td>
             <td class="row-actions">
               <form action="{{ url_for('delete_hull_diagnostic_defect', sheet_id=sheet.id, defect_id=d.id) }}" method="post"
                     onsubmit="return confirm('Удалить этот дефект?');">
@@ -204,6 +206,11 @@
       <label for="defect-size-input">Размер дефекта</label>
       <input type="text" id="defect-size-input" placeholder="Например, 3 см">
     </div>
+    <div class="field">
+      <label for="defect-photos-input">Фотографии дефекта</label>
+      <input type="file" id="defect-photos-input" accept="image/jpeg,image/png,image/webp" multiple>
+      <p class="hint">До 10 фотографий за раз, до 10 МБ каждая.</p>
+    </div>
     <div class="modal-actions">
       <button type="button" class="btn-secondary" onclick="closeDefectModal()">Отмена</button>
       <button type="button" onclick="saveDefect()">Сохранить</button>
@@ -212,6 +219,7 @@
 </div>
 
 <script src="{{ url_for('static', filename='loader.js') }}"></script>
+<script src="{{ url_for('static', filename='hull_defect_photos.js') }}"></script>
 <script>
   var ADD_DEFECT_URL = "{{ url_for('add_hull_diagnostic_defect', sheet_id=sheet.id) }}";
   var currentClick = null;
@@ -236,6 +244,7 @@
     document.getElementById("defect-type-custom").value = "";
     document.getElementById("defect-type-custom").classList.add("hidden");
     document.getElementById("defect-size-input").value = "";
+    document.getElementById("defect-photos-input").value = "";
     document.getElementById("defect-modal").classList.remove("hidden");
   }
 
@@ -277,6 +286,9 @@
     formData.append("defect_type", defectType);
     formData.append("defect_size", defectSize);
 
+    Array.from(document.getElementById('defect-photos-input').files).forEach(function(file){formData.append('photos', file);});
+    var saveButton = document.querySelector('#defect-modal .modal-actions button:last-child');
+    saveButton.disabled = true;
     fetch(ADD_DEFECT_URL, { method: "POST", body: formData })
       .then(function (r) { return r.json(); })
       .then(function (data) {
@@ -285,7 +297,7 @@
       })
       .catch(function () {
         alert("Не удалось сохранить дефект. Попробуйте ещё раз.");
-      });
+      }).finally(function(){saveButton.disabled = false;});
   }
 </script>
 

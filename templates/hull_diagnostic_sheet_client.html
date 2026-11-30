@@ -60,7 +60,7 @@
         <div class="hull-canvas">
           {{ hull_template_image('bottom', hull_template_images) }}
           {% for d in defects_by_view.bottom %}
-          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
+          <div role="button" tabindex="0" onclick="openHullDefect({{ d.id }})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHullDefect({{ d.id }});}" aria-label="Открыть дефект: {{ d.defect_type }}" class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
           </div>
           {% endfor %}
@@ -72,7 +72,7 @@
         <div class="hull-canvas">
           {{ hull_template_image('top', hull_template_images) }}
           {% for d in defects_by_view.top %}
-          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
+          <div role="button" tabindex="0" onclick="openHullDefect({{ d.id }})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHullDefect({{ d.id }});}" aria-label="Открыть дефект: {{ d.defect_type }}" class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
           </div>
           {% endfor %}
@@ -84,7 +84,7 @@
         <div class="hull-canvas{{ ' hull-canvas-mirror' if not hull_template_images.get('left') }}">
           {{ hull_template_image('left', hull_template_images) }}
           {% for d in defects_by_view.left %}
-          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
+          <div role="button" tabindex="0" onclick="openHullDefect({{ d.id }})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHullDefect({{ d.id }});}" aria-label="Открыть дефект: {{ d.defect_type }}" class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
           </div>
           {% endfor %}
@@ -96,7 +96,7 @@
         <div class="hull-canvas">
           {{ hull_template_image('right', hull_template_images) }}
           {% for d in defects_by_view.right %}
-          <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
+          <div role="button" tabindex="0" onclick="openHullDefect({{ d.id }})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openHullDefect({{ d.id }});}" aria-label="Открыть дефект: {{ d.defect_type }}" class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
           </div>
           {% endfor %}
@@ -117,6 +117,7 @@
             <th>Тип дефекта</th>
             <th>Размер</th>
             <th>Отмечен</th>
+            <th>Фотографии</th>
           </tr>
         </thead>
         <tbody>
@@ -126,6 +127,7 @@
             <td>{{ d.defect_type }}</td>
             <td>{{ d.defect_size }}</td>
             <td class="muted">{{ d.created_at[:10]|ru_date }}</td>
+            <td>{% include '_hull_defect_photos.html' %}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -139,6 +141,7 @@
 </main>
 
 <script src="{{ url_for('static', filename='loader.js') }}"></script>
+<script src="{{ url_for('static', filename='hull_defect_photos.js') }}"></script>
 
 </body>
 </html>

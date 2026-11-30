@@ -1,0 +1,20 @@
+<details class="hull-defect-details" id="hull-defect-{{ d.id }}">
+  <summary>Фотографии ({{ defect_photos.get(d.id, [])|length }})</summary>
+  <div class="hull-defect-gallery">
+    {% for photo in defect_photos.get(d.id, []) %}
+    <div>
+      {% set photo_url = url_for('client_hull_defect_photo', token=token, photo_id=photo.id) if token is defined else url_for('admin_hull_defect_photo', photo_id=photo.id) %}
+      <a href="{{ photo_url }}" target="_blank" rel="noopener"><img src="{{ photo_url }}" loading="lazy" alt="{{ d.defect_type }} · {{ d.defect_size }} — фото {{ loop.index }}"></a>
+      {% if token is not defined %}<form action="{{ url_for('delete_hull_defect_photo', photo_id=photo.id) }}" method="post" onsubmit="return confirm('Убрать фотографию из отметки?');"><button type="submit" class="btn-secondary">Убрать</button></form>{% endif %}
+    </div>
+    {% else %}<p class="hint">Фотографий пока нет.</p>{% endfor %}
+  </div>
+  {% if token is not defined %}
+  <form action="{{ url_for('upload_hull_defect_photos', sheet_id=sheet.id, defect_id=d.id) }}" method="post" enctype="multipart/form-data" class="hull-defect-upload">
+    <label>Добавить фотографии<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></label>
+    <p class="hint">До 10 фотографий за раз, до 10 МБ каждая.</p>
+    <button type="submit">Загрузить</button>
+    <p class="hint" role="status"></p>
+  </form>
+  {% endif %}
+</details>

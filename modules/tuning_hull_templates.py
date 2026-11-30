@@ -11,6 +11,9 @@ def init_schema(db):
         profile_id INTEGER NOT NULL, view TEXT NOT NULL, filename TEXT NOT NULL,
         PRIMARY KEY (profile_id, view)
     )''')
+    db.execute("""CREATE TABLE IF NOT EXISTS hull_defect_photos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, defect_id INTEGER NOT NULL, filename TEXT NOT NULL)""")
+    db.execute('CREATE INDEX IF NOT EXISTS idx_hull_defect_photos_defect ON hull_defect_photos(defect_id)')
     if 'boat_profile_id' not in {r[1] for r in db.execute('PRAGMA table_info(hull_diagnostic_sheets)')}:
         db.execute('ALTER TABLE hull_diagnostic_sheets ADD COLUMN boat_profile_id INTEGER')
 
