@@ -1069,7 +1069,7 @@ class TuningScheduleQuickTaskTests(_TuningScheduleFixture, unittest.TestCase):
         # a click on an empty place first asks: a task or a break; "task" opens the window
         self.assertIn("openSlotChoice(column.dataset.employeeName, column.dataset.employeeId, minutes)", page)
         self.assertIn("if (kind === 'task') openQuickTask(slot.name, slot.minutes);", page)
-        self.assertIn("if (event.target.closest('.tuning-calendar-card, .tuning-calendar-break')", page)  # a card or a break is not an empty place
+        self.assertIn("if (tuningSuppressClick || event.target.closest('.tuning-calendar-card, .tuning-calendar-break')", page)  # a card or a break is not an empty place
         modal = page.split('id="quickTaskModal"')[1]
         self.assertIn('name="order_id"', modal)
         self.assertIn('name="order_item_id"', modal)
