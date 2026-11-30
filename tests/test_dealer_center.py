@@ -208,7 +208,7 @@ class DealerCenterTests(unittest.TestCase):
     def test_the_status_flow_and_completion_date(self):
         self.create()
         order_id = self.order()["id"]
-        for status in ("estimate", "approved", "awaiting_delivery", "ready"):
+        for status in ("viewing_scheduled", "estimate", "approved", "awaiting_delivery", "ready"):
             self.client.post(f"/dealer/orders/{order_id}/status", data={"status": status})
             self.assertEqual(self.order(order_id)["status"], status)
             self.assertIsNone(self.order(order_id)["completed_at"])

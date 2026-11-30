@@ -4102,6 +4102,7 @@ tr.dealer-cancelled td { opacity: 0.55; }
 .dealer-status-row .dealer-k { margin-bottom: 0; }
 .dealer-status-hint { margin: 0; }
 .status-badge.status-dealer-new_request { background: rgba(142, 68, 173, 0.16); color: #8e44ad; }
+.status-badge.status-dealer-viewing_scheduled { background: rgba(26, 140, 140, 0.16); color: #167a7a; }
 .status-badge.status-dealer-estimate { background: rgba(98, 112, 127, 0.14); color: var(--muted); }
 .status-badge.status-dealer-approved, .status-badge.status-dealer-awaiting_delivery { background: rgba(46, 134, 193, 0.16); color: var(--brass-strong); }
 .status-badge.status-dealer-ready, .status-badge.status-dealer-handed_over { background: rgba(47, 107, 79, 0.16); color: var(--success); }

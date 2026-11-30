@@ -2,6 +2,7 @@
 
 DEALER_STATUSES = [
     {"value": "new_request", "label": "Новая заявка"},
+    {"value": "viewing_scheduled", "label": "Записан на просмотр"},
     {"value": "estimate", "label": "Коммерческое предложение"},
     {"value": "approved", "label": "Согласовано"},
     {"value": "awaiting_delivery", "label": "Ожидает поставки"},
