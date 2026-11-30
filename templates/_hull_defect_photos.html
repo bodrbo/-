@@ -1,10 +1,10 @@
 <details class="hull-defect-details" id="hull-defect-{{ d.id }}">
   <summary>Фотографии ({{ defect_photos.get(d.id, [])|length }})</summary>
-  <div class="hull-defect-gallery">
+  <div class="hull-defect-gallery" data-photo-description="{{ d.view|hull_view_label }} · {{ d.defect_type }} · {{ d.defect_size }}">
     {% for photo in defect_photos.get(d.id, []) %}
     <div>
       {% set photo_url = url_for('client_hull_defect_photo', token=token, photo_id=photo.id) if token is defined else url_for('admin_hull_defect_photo', photo_id=photo.id) %}
-      <a href="{{ photo_url }}" target="_blank" rel="noopener"><img src="{{ photo_url }}" loading="lazy" alt="{{ d.defect_type }} · {{ d.defect_size }} — фото {{ loop.index }}"></a>
+      <a href="{{ photo_url }}" class="hull-defect-photo-link"><img src="{{ photo_url }}" loading="lazy" alt="{{ d.defect_type }} · {{ d.defect_size }} — фото {{ loop.index }}"></a>
       {% if token is not defined %}<form action="{{ url_for('delete_hull_defect_photo', photo_id=photo.id) }}" method="post" onsubmit="return confirm('Убрать фотографию из отметки?');"><button type="submit" class="btn-secondary">Убрать</button></form>{% endif %}
     </div>
     {% else %}<p class="hint">Фотографий пока нет.</p>{% endfor %}
