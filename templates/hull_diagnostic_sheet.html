@@ -1,3 +1,4 @@
+{% from '_hull_template_image.html' import hull_template_image %}
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -79,15 +80,22 @@
   <a href="{{ url_for('tuning_diagnostics') }}" class="term" style="display:inline-block; margin-bottom:14px;">← Ко всем листам</a>
 
   <section class="panel">
+    <form action="{{ url_for('set_hull_sheet_model', sheet_id=sheet.id) }}" method="post" class="hull-model-picker">
+      <label for="hull-model-profile">Модель лодки для схем диагностики</label>
+      <select name="boat_profile_id" id="hull-model-profile">
+        <option value="">По заказу или названию лодки</option>
+        {% for model in hull_model_choices %}<option value="{{ model.id }}"{{ ' selected' if model.id == selected_hull_profile_id }}>{{ model.model_name }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn-secondary">Применить</button>
+    </form>
+    <p class="hint">При смене модели точки дефектов сохраняются — проверьте их положение на новых изображениях.</p>
     <p class="hint" style="margin:0 0 18px;">Кликните по схеме в месте дефекта, чтобы отметить точку и заполнить анкету.</p>
     <div class="hull-grid">
 
       <div class="hull-view">
         <h3>Днище</h3>
         <div class="hull-canvas" onclick="onHullCanvasClick(event, 'bottom')">
-          <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-            <path class="hull-outline" d="M26,32 C70,12 170,14 292,60 C170,106 70,108 26,88 Z"/>
-          </svg>
+          {{ hull_template_image('bottom', hull_template_images) }}
           {% for d in defects_by_view.bottom %}
           <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation()">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
@@ -99,9 +107,7 @@
       <div class="hull-view">
         <h3>Палуба</h3>
         <div class="hull-canvas" onclick="onHullCanvasClick(event, 'top')">
-          <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-            <path class="hull-outline" d="M26,32 C70,12 170,14 292,60 C170,106 70,108 26,88 Z"/>
-          </svg>
+          {{ hull_template_image('top', hull_template_images) }}
           {% for d in defects_by_view.top %}
           <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation()">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
@@ -112,10 +118,8 @@
 
       <div class="hull-view">
         <h3>Левый борт</h3>
-        <div class="hull-canvas hull-canvas-mirror" onclick="onHullCanvasClick(event, 'left')">
-          <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-            <path class="hull-outline" d="M30,35 L255,40 C275,43 288,50 292,58 C287,66 272,72 245,76 L60,80 L30,80 Z"/>
-          </svg>
+        <div class="hull-canvas{{ ' hull-canvas-mirror' if not hull_template_images.get('left') }}" onclick="onHullCanvasClick(event, 'left')">
+          {{ hull_template_image('left', hull_template_images) }}
           {% for d in defects_by_view.left %}
           <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation()">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
@@ -127,9 +131,7 @@
       <div class="hull-view">
         <h3>Правый борт</h3>
         <div class="hull-canvas" onclick="onHullCanvasClick(event, 'right')">
-          <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-            <path class="hull-outline" d="M30,35 L255,40 C275,43 288,50 292,58 C287,66 272,72 245,76 L60,80 L30,80 Z"/>
-          </svg>
+          {{ hull_template_image('right', hull_template_images) }}
           {% for d in defects_by_view.right %}
           <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;" onclick="event.stopPropagation()">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>

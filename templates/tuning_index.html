@@ -736,6 +736,8 @@
       </div>
     </form>
 
+    {% if catalog_equipment_type == 'boat' %}{% include '_tuning_hull_template_editor.html' %}{% endif %}
+
     {% if boat_profile.model_3d_url %}
     <section class="panel boat-profile-3d-viewer" aria-labelledby="boat-3d-heading">
       <h2 id="boat-3d-heading">3D-модель</h2>

@@ -1,0 +1,28 @@
+{% from '_hull_template_image.html' import hull_template_image %}
+<section class="panel" id="hull-template">
+  <h2>Шаблон диагностического листа корпуса</h2>
+  <p class="hint">Загрузите по одному изображению для каждого ракурса. Эти изображения будут использоваться в диагностике лодок этой модели. Для незагруженных ракурсов останутся стандартные схемы.</p>
+  <div class="hull-grid hull-template-editor">
+    {% for view in hull_template_views %}
+    <div class="hull-view">
+      <h3>{{ view|hull_view_label }}</h3>
+      <div class="hull-canvas{{ ' hull-canvas-mirror' if view == 'left' and not hull_template_images.get(view) }}">
+        {{ hull_template_image(view, hull_template_images) }}
+      </div>
+      {% if not is_demo_tenant %}
+      <form action="{{ url_for('update_tuning_hull_template', profile_id=boat_profile.id, view=view) }}" method="post" enctype="multipart/form-data" class="hull-template-upload">
+        <label for="hull-template-{{ view }}">{{ 'Заменить изображение' if hull_template_images.get(view) else 'Добавить изображение' }}</label>
+        <input id="hull-template-{{ view }}" type="file" name="image" accept=".jpg,.jpeg,.png,.webp" required>
+        <button type="submit" class="btn-secondary">Сохранить</button>
+      </form>
+      {% if hull_template_images.get(view) %}
+      <form action="{{ url_for('update_tuning_hull_template', profile_id=boat_profile.id, view=view) }}" method="post" class="hull-template-reset">
+        <input type="hidden" name="action" value="delete">
+        <button type="submit" class="btn-secondary">Вернуть стандартную схему</button>
+      </form>
+      {% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>

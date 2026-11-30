@@ -1,3 +1,4 @@
+{% from '_hull_template_image.html' import hull_template_image %}
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -57,9 +58,7 @@
       <div class="hull-view">
         <h3>Днище</h3>
         <div class="hull-canvas">
-          <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-            <path class="hull-outline" d="M26,32 C70,12 170,14 292,60 C170,106 70,108 26,88 Z"/>
-          </svg>
+          {{ hull_template_image('bottom', hull_template_images) }}
           {% for d in defects_by_view.bottom %}
           <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
@@ -71,9 +70,7 @@
       <div class="hull-view">
         <h3>Палуба</h3>
         <div class="hull-canvas">
-          <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-            <path class="hull-outline" d="M26,32 C70,12 170,14 292,60 C170,106 70,108 26,88 Z"/>
-          </svg>
+          {{ hull_template_image('top', hull_template_images) }}
           {% for d in defects_by_view.top %}
           <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
@@ -84,10 +81,8 @@
 
       <div class="hull-view">
         <h3>Левый борт</h3>
-        <div class="hull-canvas hull-canvas-mirror">
-          <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-            <path class="hull-outline" d="M30,35 L255,40 C275,43 288,50 292,58 C287,66 272,72 245,76 L60,80 L30,80 Z"/>
-          </svg>
+        <div class="hull-canvas{{ ' hull-canvas-mirror' if not hull_template_images.get('left') }}">
+          {{ hull_template_image('left', hull_template_images) }}
           {% for d in defects_by_view.left %}
           <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>
@@ -99,9 +94,7 @@
       <div class="hull-view">
         <h3>Правый борт</h3>
         <div class="hull-canvas">
-          <svg viewBox="0 0 300 120" preserveAspectRatio="none">
-            <path class="hull-outline" d="M30,35 L255,40 C275,43 288,50 292,58 C287,66 272,72 245,76 L60,80 L30,80 Z"/>
-          </svg>
+          {{ hull_template_image('right', hull_template_images) }}
           {% for d in defects_by_view.right %}
           <div class="hull-point active" style="left:{{ d.x_pct }}%; top:{{ d.y_pct }}%;">
             <div class="hull-point-tip">{{ d.defect_type }} · {{ d.defect_size }}</div>

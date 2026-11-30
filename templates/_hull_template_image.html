@@ -1,0 +1,10 @@
+{% macro hull_template_image(view, images) -%}
+{% if images.get(view) %}
+<img class="hull-template-image" src="{{ images[view] }}" alt="{{ view|hull_view_label }}" draggable="false">
+{% else %}
+<svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-label="{{ view|hull_view_label }}">
+  {% if view in ['bottom', 'top'] %}<path class="hull-outline" d="M26,32 C70,12 170,14 292,60 C170,106 70,108 26,88 Z"/>
+  {% else %}<path class="hull-outline" d="M30,35 L255,40 C275,43 288,50 292,58 C287,66 272,72 245,76 L60,80 L30,80 Z"/>{% endif %}
+</svg>
+{% endif %}
+{%- endmacro %}

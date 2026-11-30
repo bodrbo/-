@@ -193,6 +193,7 @@ from modules.db_backup import (
 )
 from modules.settings import repository as settings_repository
 from modules import tuning_payment_terms
+from modules import tuning_hull_templates
 from modules.ai_assistant import (
     create_blueprint as create_ai_assistant_blueprint,
     init_schema as init_ai_assistant_schema,
@@ -345,7 +346,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-11-27-tuning-payment-terms"
+DEMO_TENANT_SCHEMA_REVISION = "2026-11-30-hull-templates"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -3101,6 +3102,7 @@ def init_db(db_path=None, include_bootstrap_data=True):
         )
         """
     )
+    tuning_hull_templates.init_schema(conn)
     sheet_cols = [row[1] for row in conn.execute("PRAGMA table_info(hull_diagnostic_sheets)").fetchall()]
     if "tuning_order_id" not in sheet_cols:
         conn.execute("ALTER TABLE hull_diagnostic_sheets ADD COLUMN tuning_order_id INTEGER")
@@ -10625,6 +10627,8 @@ def _render_tuning_equipment_profile(profile_id, expected_type):
         profile_type_editor_open=session.pop(
             "boat_profile_type_editor_open", False
         ),
+        hull_template_images=tuning_hull_templates.profile_images(_tuning_catalog_db(), profile_id, app.static_folder) if expected_type == "boat" else {},
+        hull_template_views=tuning_hull_templates.VIEWS,
         catalog_equipment_type=expected_type,
     )
 
@@ -10633,6 +10637,53 @@ def _render_tuning_equipment_profile(profile_id, expected_type):
 @admin_login_required
 def tuning_boat_profile(profile_id):
     return _render_tuning_equipment_profile(profile_id, "boat")
+
+
+@app.route('/tuning/boats/<int:profile_id>/hull-template/<view>', methods=['POST'])
+@admin_login_required
+@no_real_data_for_demo_tenant
+def update_tuning_hull_template(profile_id, view):
+    from PIL import Image, ImageOps, UnidentifiedImageError
+    db = get_db()
+    profile = db.execute("SELECT id FROM tuning_boat_profiles WHERE id=? AND equipment_type='boat'", (profile_id,)).fetchone()
+    if profile is None or view not in tuning_hull_templates.VIEWS:
+        abort(404)
+    back = url_for('tuning_boat_profile', profile_id=profile_id) + '#hull-template'
+    directory = os.path.join(app.static_folder, 'tuning_boats', 'hull_templates')
+    old = db.execute('SELECT filename FROM tuning_hull_template_images WHERE profile_id=? AND view=?', (profile_id, view)).fetchone()
+    if request.form.get('action') == 'delete':
+        db.execute('DELETE FROM tuning_hull_template_images WHERE profile_id=? AND view=?', (profile_id, view))
+        db.commit()
+        session['boat_profile_notice'] = 'Изображение удалено. Для этого ракурса используется стандартная схема.'
+        # Keep old files: existing browser tabs may still display them.
+        return redirect(back)
+    file = request.files.get('image')
+    if not file or os.path.splitext(file.filename or '')[1].lower() not in WORK_PHOTO_EXTENSIONS:
+        session['boat_profile_error'] = 'Выберите изображение JPG, PNG или WebP.'
+        return redirect(back)
+    try:
+        data = file.stream.read(10 * 1024 * 1024 + 1)
+        if len(data) > 10 * 1024 * 1024:
+            raise ValueError
+        with Image.open(BytesIO(data)) as image:
+            if image.width * image.height > 20000000:
+                raise ValueError
+            image.load()
+            image = ImageOps.exif_transpose(image).convert('RGBA')
+            image.thumbnail((2400, 1600))
+            os.makedirs(directory, exist_ok=True)
+            filename = f'{profile_id}-{view}-{secrets.token_hex(8)}.png'
+            image.save(os.path.join(directory, filename), format='PNG')
+    except (ValueError, OSError, UnidentifiedImageError, Image.DecompressionBombError):
+        session['boat_profile_error'] = 'Не удалось прочитать изображение. Используйте JPG, PNG или WebP до 10 МБ и 20 мегапикселей.'
+        return redirect(back)
+    if old:
+        db.execute('UPDATE tuning_hull_template_images SET filename=? WHERE profile_id=? AND view=?', (filename, profile_id, view))
+    else:
+        db.execute('INSERT INTO tuning_hull_template_images VALUES (?, ?, ?)', (profile_id, view, filename))
+    db.commit()
+    session['boat_profile_notice'] = 'Изображение для диагностики сохранено.'
+    return redirect(back)
 
 
 @app.route("/tuning/motors/<int:profile_id>")
@@ -12104,6 +12155,32 @@ HULL_VIEW_LABELS = {
 app.jinja_env.filters["hull_view_label"] = lambda v: HULL_VIEW_LABELS.get(v, v)
 
 
+def _hull_template_context(db, sheet):
+    catalog_db = _tuning_catalog_db()
+    profile_id = tuning_hull_templates.sheet_profile(db, catalog_db, sheet)
+    return {
+        'hull_template_images': tuning_hull_templates.profile_images(catalog_db, profile_id, app.static_folder),
+        'selected_hull_profile_id': profile_id,
+        'hull_model_choices': catalog_db.execute("SELECT id, model_name FROM tuning_boat_profiles WHERE equipment_type='boat' ORDER BY model_name").fetchall(),
+    }
+
+
+@app.route('/tuning/diagnostics/hull/<int:sheet_id>/model', methods=['POST'])
+@admin_login_required
+def set_hull_sheet_model(sheet_id):
+    db = get_db()
+    if db.execute('SELECT id FROM hull_diagnostic_sheets WHERE id=?', (sheet_id,)).fetchone() is None:
+        abort(404)
+    raw = request.form.get('boat_profile_id', '').strip()
+    profile_id = int(raw) if raw.isdigit() and len(raw) < 19 else None
+    if raw and (profile_id is None or _tuning_catalog_db().execute("SELECT id FROM tuning_boat_profiles WHERE id=? AND equipment_type='boat'", (profile_id,)).fetchone() is None):
+        abort(400)
+    db.execute('UPDATE hull_diagnostic_sheets SET boat_profile_id=? WHERE id=?', (profile_id, sheet_id))
+    db.commit()
+    return redirect(url_for('hull_diagnostic_sheet', sheet_id=sheet_id))
+
+
+
 @app.route("/tuning/diagnostics/hull/<int:sheet_id>")
 @admin_login_required
 def hull_diagnostic_sheet(sheet_id):
@@ -12125,6 +12202,7 @@ def hull_diagnostic_sheet(sheet_id):
     return render_template(
         "hull_diagnostic_sheet.html", sheet=sheet, defects_by_view=defects_by_view,
         defects=defects, active_page="tuning", sub_page="diagnostics", diag_page="hull",
+        **_hull_template_context(db, sheet),
     )
 
 
@@ -17296,6 +17374,7 @@ def client_hull_diagnostic_sheet(token, sheet_id):
     return render_template(
         "hull_diagnostic_sheet_client.html", sheet=sheet, defects_by_view=defects_by_view,
         defects=defects, token=token,
+        **_hull_template_context(db, sheet),
     )
 
 
