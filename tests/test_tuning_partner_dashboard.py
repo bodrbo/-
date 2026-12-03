@@ -568,6 +568,57 @@ class TuningPartnerDashboardTests(unittest.TestCase):
         self.assertIn("Открытая цена, ₽", admin_order_html)
         self.assertIn("12 500,00 ₽", admin_order_html.replace("\u00a0", " "))
 
+    def test_subcontract_accepts_partner_customer_and_separate_executor(self):
+        self._login_admin()
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            db.execute("UPDATE client_segments SET relationship_type='partner' WHERE client_id=? AND segment='tuning'", (self.regular_client_id,))
+            db.commit()
+        page = self.http.get('/tuning/subcontract/add').get_data(as_text=True)
+        self.assertIn('Клиент или партнёр-заказчик', page)
+        self.assertIn('Обычный клиент · Партнёр', page)
+        self.assertIn('Верфь Север · Партнёр', page)
+        form = self._valid_request()
+        form.add('partner_id', str(self.partner_id))
+        form.add('client_id', str(self.regular_client_id))
+        response = self.http.post('/tuning/subcontract/add', data=form)
+        self.assertEqual(response.status_code, 302)
+        with application_module.app.app_context():
+            order = application_module.get_db().execute("SELECT * FROM tuning_orders WHERE client_id=? AND partner_id=? AND source='subcontract_request'", (self.regular_client_id, self.partner_id)).fetchone()
+            self.assertIsNotNone(order)
+            self.assertEqual(order['client_name'], 'Обычный клиент')
+            self.assertNotEqual(order['client_id'], order['partner_id'])
+        # The executor receives the incoming request, the ordering partner does not.
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            self.assertIsNotNone(application_module._partner_order_for_token(db, self.PARTNER_TOKEN, order['id']))
+            self.assertIsNone(application_module._partner_order_for_token(db, self.CLIENT_TOKEN, order['id']))
+
+    def test_subcontract_partner_customer_is_preserved_on_validation_error(self):
+        self._login_admin()
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            db.execute("UPDATE client_segments SET relationship_type='partner' WHERE client_id=?", (self.regular_client_id,))
+            db.commit()
+        response = self.http.post('/tuning/subcontract/add', data={'client_id': str(self.regular_client_id), 'partner_id': str(self.partner_id)})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('data-selected-label="Обычный клиент"', response.get_data(as_text=True))
+
+    def test_subcontract_excludes_partner_from_other_section(self):
+        self._login_admin()
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            db.execute("UPDATE client_segments SET segment='excursion', relationship_type='partner' WHERE client_id=?", (self.regular_client_id,))
+            db.commit()
+            ids = [row['id'] for row in application_module._tuning_subcontract_customer_choices(db)]
+            self.assertNotIn(self.regular_client_id, ids)
+        form = self._valid_request()
+        form.add('partner_id', str(self.partner_id))
+        form.add('client_id', str(self.regular_client_id))
+        response = self.http.post('/tuning/subcontract/add', data=form)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Выберите клиента или партнёра тюнинг-центра из списка.', response.get_data(as_text=True))
+
     def test_subcontract_rejects_non_partner_recipient(self):
         self._login_admin()
         form = self._valid_request()

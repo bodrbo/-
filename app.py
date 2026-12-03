@@ -903,6 +903,15 @@ def _tuning_partner_choices(db):
     ).fetchall()
 
 
+def _tuning_subcontract_customer_choices(db):
+    """The ordering contact may be a tuning client or another partner."""
+    choices = {row['id']: dict(row, relationship_type=CLIENT_RELATIONSHIP_CLIENT)
+               for row in _tuning_client_choices(db)}
+    choices.update({row['id']: dict(row, relationship_type=CLIENT_RELATIONSHIP_PARTNER)
+                    for row in _tuning_partner_choices(db)})
+    return sorted(choices.values(), key=lambda row: (row['client_name'].casefold(), row['phone'] or '', row['id']))
+
+
 PARTNER_EXECUTOR_PREFIX = "partner:"
 ASSIGNMENT_STATUS_HANDED_OVER = "handed_over"  # contractor tasks only: "Выполнена, передана"
 PARTNER_LOCATION_AT_PARTNER = "partner"  # the other value of the location select is "own"
@@ -16922,7 +16931,7 @@ def _render_partner_estimate_request(
         )
         profile["logo_url"] = _partner_logo_url(profile)
     tuning_client_choices = (
-        _tuning_client_choices(db) if admin_subcontract else []
+        _tuning_subcontract_customer_choices(db) if admin_subcontract else []
     )
     selected_subcontract_client = None
     if admin_subcontract and form_values is not None:
@@ -17040,11 +17049,12 @@ def add_tuning_subcontract():
             "FROM clients JOIN client_segments "
             "ON client_segments.client_id = clients.id "
             "WHERE clients.id = ? AND client_segments.segment = ? "
-            "AND client_segments.relationship_type = ?",
+            "AND client_segments.relationship_type IN (?, ?)",
             (
                 int(client_id_raw),
                 TUNING_SEGMENT,
                 CLIENT_RELATIONSHIP_CLIENT,
+                CLIENT_RELATIONSHIP_PARTNER,
             ),
         ).fetchone()
 
@@ -17053,7 +17063,7 @@ def add_tuning_subcontract():
     if partner is None:
         errors.append("Выберите партнёра тюнинг-центра из списка.")
     if client is None:
-        errors.append("Выберите клиента тюнинг-центра из списка.")
+        errors.append("Выберите клиента или партнёра тюнинг-центра из списка.")
     if partner is not None and client is not None:
         parser_errors, data = _process_partner_estimate_request(
             request.form, client

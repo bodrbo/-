@@ -86,11 +86,11 @@
     <section class="panel partner-request-section partner-recipient-section">
       <div class="partner-request-section-heading">
         <span>01</span>
-        <div><h2>Участники субподряда</h2><p>Выберите конечного клиента и партнёра, который рассчитает работы.</p></div>
+        <div><h2>Участники субподряда</h2><p>Выберите заказчика — клиента или партнёра — и партнёра-исполнителя, который рассчитает работы.</p></div>
       </div>
       <div class="partner-request-fields partner-recipient-fields">
         <div class="field">
-          <label for="subcontract_partner_id">Партнёр</label>
+          <label for="subcontract_partner_id">Партнёр-исполнитель</label>
           <select id="subcontract_partner_id" name="partner_id" required>
             <option value="">Выберите партнёра тюнинг-центра</option>
             {% for partner in partner_choices %}
@@ -102,7 +102,7 @@
           {% if not partner_choices %}<small>Сначала добавьте контакт в подраздел «Партнёры тюнинга».</small>{% endif %}
         </div>
         <div class="field" data-tuning-client-combo>
-          <label for="subcontract_client_search">Клиент</label>
+          <label for="subcontract_client_search">Клиент или партнёр-заказчик</label>
           <div class="combo-field" data-combo>
             <input type="text" id="subcontract_client_search" class="combo-input" data-combo-input
                    value="{{ selected_subcontract_client.client_name if selected_subcontract_client else '' }}"
@@ -112,18 +112,18 @@
             <input type="hidden" name="client_id" data-combo-value
                    value="{{ selected_subcontract_client.id if selected_subcontract_client else '' }}">
             <div class="combo-dropdown hidden" data-combo-dropdown>
-              <p class="combo-empty hidden" data-combo-empty>Клиент не найден в базе тюнинга.</p>
+              <p class="combo-empty hidden" data-combo-empty>Клиент или партнёр не найден в базе тюнинга.</p>
               {% for tuning_client in tuning_client_choices %}
               <div class="combo-option" data-value="{{ tuning_client.id }}"
                    data-label="{{ tuning_client.client_name }}"
                    data-search="{{ (tuning_client.client_name ~ ' ' ~ tuning_client.phone ~ ' ' ~ (tuning_client.phone|messenger_phone_digits))|lower }}">
-                <span class="combo-option-name">{{ tuning_client.client_name }}</span>
+                <span class="combo-option-name">{{ tuning_client.client_name }} · {{ 'Партнёр' if tuning_client.relationship_type == 'partner' else 'Клиент' }}</span>
                 {% if tuning_client.phone %}<span class="combo-option-sku">{{ tuning_client.phone }}</span>{% endif %}
               </div>
               {% endfor %}
             </div>
           </div>
-          {% if not tuning_client_choices %}<small>Сначала добавьте клиента тюнинга в клиентскую базу.</small>{% endif %}
+          {% if not tuning_client_choices %}<small>Сначала добавьте клиента или партнёра тюнинга в базу контактов.</small>{% endif %}
         </div>
       </div>
     </section>
