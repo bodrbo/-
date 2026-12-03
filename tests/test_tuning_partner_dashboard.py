@@ -619,6 +619,52 @@ class TuningPartnerDashboardTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('Выберите клиента или партнёра тюнинг-центра из списка.', response.get_data(as_text=True))
 
+    def test_partner_boat_profile_shows_only_model_information(self):
+        order_id, _, _ = self._create_priced_order()
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            application_module._sync_tuning_boat_profiles(db)
+            db.execute("UPDATE tuning_boat_profiles SET photo_filename='partner-test.jpg', specifications='Материал: Алюминий', length_m=5.8 WHERE model_name=?", (self.BOAT_MODEL,))
+            db.commit()
+        url = f'/client/{self.PARTNER_TOKEN}/orders/{order_id}/boat-profile'
+        dashboard = self.http.get(f'/client/{self.PARTNER_TOKEN}').get_data(as_text=True)
+        self.assertIn(f'href="{url}"', dashboard)
+        response = self.http.get(url)
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn(self.BOAT_MODEL, html)
+        self.assertIn('Материал', html)
+        self.assertIn('Алюминий', html)
+        self.assertIn('/static/tuning_boats/partner-test.jpg', html)
+        self.assertNotIn('Монтаж картплоттера', html)
+        self.assertNotIn('Настройка электрики', html)
+        self.assertNotIn('Заказы по модели', html)
+        self.assertNotIn('Сохранить', html)
+        self.assertNotIn('/tuning/edit/', html)
+        self.assertIn('no-store', response.headers['Cache-Control'])
+        self.assertEqual(self.http.post(url).status_code, 405)
+        self.assertEqual(self.http.get(f'/client/{self.CLIENT_TOKEN}/orders/{order_id}/boat-profile').status_code, 404)
+        self.assertEqual(self.http.get(f'/client/unknown/orders/{order_id}/boat-profile').status_code, 404)
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            db.execute("UPDATE client_segments SET relationship_type='client' WHERE client_id=?", (self.partner_id,))
+            db.commit()
+        self.assertEqual(self.http.get(url).status_code, 404)
+
+    def test_subcontract_executor_can_open_boat_profile_but_other_partner_cannot(self):
+        self._login_admin()
+        form = self._valid_request()
+        form.add('partner_id', str(self.partner_id))
+        form.add('client_id', str(self.regular_client_id))
+        self.assertEqual(self.http.post('/tuning/subcontract/add', data=form).status_code, 302)
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            order_id = db.execute("SELECT id FROM tuning_orders WHERE partner_id=? AND source='subcontract_request'", (self.partner_id,)).fetchone()['id']
+            db.execute("UPDATE client_segments SET relationship_type='partner' WHERE client_id=?", (self.regular_client_id,))
+            db.commit()
+        self.assertEqual(self.http.get(f'/client/{self.PARTNER_TOKEN}/orders/{order_id}/boat-profile').status_code, 200)
+        self.assertEqual(self.http.get(f'/client/{self.CLIENT_TOKEN}/orders/{order_id}/boat-profile').status_code, 404)
+
     def test_subcontract_rejects_non_partner_recipient(self):
         self._login_admin()
         form = self._valid_request()

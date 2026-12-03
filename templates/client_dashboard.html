@@ -405,7 +405,9 @@
             Срок: {{ o.deadline_display|ru_date }}
           </span>
           {% endif %}
-          <span class="oc-boat">{{ o|tuning_equipment_label }}</span>
+          {% if is_tuning_partner and o.partner_boat_profile_url %}
+          <a class="oc-boat" href="{{ o.partner_boat_profile_url }}" onclick="event.stopPropagation()">{{ o|tuning_equipment_label }}</a>
+          {% else %}<span class="oc-boat">{{ o|tuning_equipment_label }}</span>{% endif %}
           <span class="status-badge status-{{ o.status }}">{{ o.status|order_status_label }}</span>
           {% if incoming_subcontract %}
           <span class="oc-total">{{ (o.partner_work_total|money ~ ' ₽') if o.partner_response_ready else 'Требуется расчёт' }}</span>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ profile.model_name }} — профиль лодки</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner">
+  <div class="brand">{% include '_topbar_brand.html' %}</div>
+  <div class="title-block"><h1>{{ profile.model_name }}</h1></div>
+</div></header>
+<main class="wrap">
+  <a href="{{ back_url }}" class="term">← К заявке</a>
+  <section class="panel">
+    <h2>{{ profile.model_name }}</h2>
+    {% if profile.photo_url %}<img class="partner-boat-profile-photo" src="{{ profile.photo_url }}" alt="{{ profile.model_name }}">{% else %}<p class="hint">Фотография модели пока не добавлена.</p>{% endif %}
+    {% if profile.length_m or profile.width_m %}<dl class="boat-specification-grid">
+      {% if profile.length_m %}<div><dt>Длина, м</dt><dd>{{ profile.length_m }}</dd></div>{% endif %}
+      {% if profile.width_m %}<div><dt>Ширина, м</dt><dd>{{ profile.width_m }}</dd></div>{% endif %}
+    </dl>{% endif %}
+    <h3>Характеристики лодки</h3>
+    {% if profile.specification_items %}<dl class="boat-specification-grid">
+      {% for item in profile.specification_items %}<div><dt>{{ item.name }}</dt><dd>{{ item.value }}</dd></div>{% endfor %}
+    </dl>{% else %}<p class="hint">Характеристики модели пока не добавлены.</p>{% endif %}
+    {% if profile.specifications_source_url %}<p class="hint">Источник: <a href="{{ profile.specifications_source_url }}" target="_blank" rel="noopener noreferrer">{{ profile.specifications_source_name or 'Описание модели' }}</a></p>{% endif %}
+  </section>
+  {% if profile.model_3d_url %}<section class="panel boat-profile-3d-viewer">
+    <h2>3D-модель</h2>
+    <model-viewer src="{{ profile.model_3d_url }}" alt="3D-модель {{ profile.model_name }}" camera-controls touch-action="pan-y" class="boat-3d-model-viewer"></model-viewer>
+  </section>
+  <script type="module" src="{{ url_for('static', filename='vendor/model-viewer.min.js') }}"></script>{% endif %}
+</main>
+</body>
+</html>

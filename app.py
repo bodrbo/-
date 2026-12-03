@@ -36,7 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from flask import (
     Flask, abort, g, has_app_context, has_request_context, jsonify, redirect, render_template, request,
-    send_from_directory, session, url_for,
+    send_from_directory, session, url_for, make_response,
 )
 from werkzeug.datastructures import MultiDict
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -10642,6 +10642,32 @@ def _render_tuning_equipment_profile(profile_id, expected_type):
     )
 
 
+@app.route('/client/<token>/orders/<int:order_id>/boat-profile')
+def partner_boat_profile(token, order_id):
+    db = get_db()
+    order = _partner_order_for_token(db, token, order_id)
+    if order is None or order['equipment_type'] != 'boat':
+        abort(404)
+    # Deliberately load only model information: never build the admin catalog
+    # context, which also includes other customers' orders and work history.
+    row = _tuning_catalog_db().execute(
+        "SELECT model_name, photo_filename, model_3d_filename, length_m, width_m, "
+        "specifications, specifications_source_name, specifications_source_url "
+        "FROM tuning_boat_profiles WHERE equipment_type='boat' AND model_key=?",
+        (_tuning_equipment_profile_key('boat', order['boat_model']),),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    profile = dict(row)
+    profile['photo_url'] = _tuning_boat_photo_url(profile)
+    profile['model_3d_url'] = _tuning_boat_model_3d_url(profile)
+    profile['specification_items'] = _parse_boat_specifications(profile['specifications'])
+    response = make_response(render_template('partner_boat_profile.html', profile=profile,
+        back_url=_partner_order_cabinet_url(token, order_id, order['source'])))
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
 @app.route("/tuning/boats/<int:profile_id>")
 @admin_login_required
 def tuning_boat_profile(profile_id):
@@ -16566,6 +16592,10 @@ def _render_client_dashboard(
             item["quantity"] * item["unit_price"] for item in goods_items
         )
         if is_tuning_partner:
+            order['partner_boat_profile_url'] = (
+                url_for('partner_boat_profile', token=client['token'], order_id=o['id'])
+                if o['equipment_type'] == 'boat' and _tuning_boat_profile_id(_tuning_catalog_db(), o['boat_model']) else None
+            )
             active_partner_items = [
                 item for item in items if item["status"] != "removed"
             ]
