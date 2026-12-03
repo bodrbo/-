@@ -46,10 +46,14 @@
   <button type="button" class="drag-handle" data-drag-handle aria-label="Перетащить, чтобы изменить порядок работ" title="Перетащите, чтобы изменить порядок (или стрелки ↑ ↓ на клавиатуре)">{{ drag_handle_icon() }}</button>
   <input type="hidden" name="item_id[]" value="{{ item.id if item else '' }}">
   <input type="hidden" name="item_removed[]" value="{{ 1 if work_removed else 0 }}">
+  <input type="hidden" name="variants_json[]" value="{{ item.variants_json if item and item.variants_json else '' }}" class="work-variants-json">
+  <input type="hidden" name="selected_variant[]" value="{{ item.selected_variant if item and item.selected_variant is not none else 0 }}" class="work-variant-selected">
   {% if work_removed %}<span class="status-badge status-cancelled work-removed-badge" title="Задача снята — не входит в сумму заказа">Задача снята</span>{% endif %}
   <textarea name="work_name[]" placeholder="Название работы" class="work-name" rows="1"
             oninput="autoGrowWorkName(this)"
             onkeydown="if (event.key === 'Enter') event.preventDefault();">{{ item.work_name if item else '' }}</textarea>
+  <button type="button" class="btn-secondary work-variant-trigger" aria-label="Тип работы и варианты">Обычная ▾</button>
+  <select class="work-variant-choice hidden" aria-label="Выбранный вариант работы"></select>
   {% if edit_order and edit_order.source == 'subcontract_request' %}
   <span class="subcontract-price-field subcontract-closed-price">
     <small>Закрытая цена</small>
@@ -2048,7 +2052,10 @@ function updateWorkRow(input) {
   }
   var cost = parseFloat(costRaw.replace(',', '.')) || 0;
   var mult = parseFloat(multRaw.replace(',', '.')) || 0;
-  var listPrice = cost * mult;
+  var alternatives = row.querySelector('.work-variants-json');
+  var variants = alternatives && alternatives.value ? JSON.parse(alternatives.value) : [];
+  var chosen = variants[Number(row.querySelector('.work-variant-selected').value)];
+  var listPrice = chosen ? Number(chosen.price) : cost * mult;
   // the discount on this one work comes off its own price
   var discountInput = row.querySelector('.work-discount');
   var discountType = row.querySelector('.work-discount-type');
@@ -2056,6 +2063,7 @@ function updateWorkRow(input) {
   var discount = discountType && discountType.value === 'amount' ? discountValue : listPrice * discountValue / 100;
   discount = Math.max(0, Math.min(discount, listPrice));
   var price = listPrice - discount;
+  if (chosen) price = Math.round((price + Number.EPSILON) * 100) / 100;
   var fmt = function (value) {
     return value.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₽';
   };
@@ -2319,5 +2327,7 @@ document.addEventListener('DOMContentLoaded', updateYookassaSubmitState);
 <script src="{{ url_for('static', filename='status-picker.js') }}"></script>
 {% if edit_order %}<script src="{{ url_for('static', filename='tuning-payment-terms.js') }}" defer></script>{% endif %}
 
+{% include '_tuning_work_variants.html' %}
+<script src="{{ url_for('static', filename='tuning_work_variants.js') }}"></script>
 </body>
 </html>

@@ -193,7 +193,7 @@ from modules.db_backup import (
 )
 from modules.settings import repository as settings_repository
 from modules import tuning_payment_terms
-from modules import tuning_hull_templates
+from modules import tuning_hull_templates, tuning_work_variants
 from modules.ai_assistant import (
     create_blueprint as create_ai_assistant_blueprint,
     init_schema as init_ai_assistant_schema,
@@ -346,7 +346,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-11-30-hull-defect-photos"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-03-work-variants"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -3879,6 +3879,10 @@ def init_db(db_path=None, include_bootstrap_data=True):
         conn.execute(
             "ALTER TABLE tuning_order_items ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'"
         )
+    if 'variants_json' not in item_cols:
+        conn.execute('ALTER TABLE tuning_order_items ADD COLUMN variants_json TEXT')
+    if 'selected_variant' not in item_cols:
+        conn.execute('ALTER TABLE tuning_order_items ADD COLUMN selected_variant INTEGER NOT NULL DEFAULT 0')
     if "photo_comment" not in item_cols:
         conn.execute("ALTER TABLE tuning_order_items ADD COLUMN photo_comment TEXT")
     if "price_pending" not in item_cols:
@@ -6828,6 +6832,29 @@ def _order_business_date(order):
     return str(order["created_at"])[:10]
 
 
+def _tuning_work_form_prefill(form):
+    """Keep draft alternatives and work order when another field fails validation."""
+    def raw(field, index, default=''):
+        values = form.getlist(field + '[]')
+        return values[index] if index < len(values) else default
+    def number(field, index):
+        try:
+            value = float(raw(field, index).replace(',', '.'))
+            return value if math.isfinite(value) else 0
+        except ValueError:
+            return 0
+    rows = []
+    for i, name in enumerate(form.getlist('work_name[]')):
+        cost, mult = number('cost_price', i), number('multiplier', i)
+        price = number('open_price', i) if form.getlist('open_price[]') else cost * mult
+        rows.append(dict(id=raw('item_id', i), work_name=name, cost_price=cost, multiplier=mult,
+            price=price, price_pending=not (raw('cost_price', i) or raw('multiplier', i) or raw('open_price', i)), status='removed' if raw('item_removed', i)=='1' else 'pending',
+            partner_price=None, list_price=None, discount_type=raw('item_discount_type', i, 'percent'),
+            discount_value=number('item_discount_value', i), variants_json=raw('variants_json', i),
+            selected_variant=raw('selected_variant', i, '0')))
+    return rows
+
+
 def _process_tuning_form(
     form, default_order_date=None, direct_price_mode=False, require_work=True
 ):
@@ -6969,6 +6996,8 @@ def _process_tuning_form(
     item_discount_values = form.getlist("item_discount_value[]")
     item_discount_types = form.getlist("item_discount_type[]")
     item_removed = form.getlist("item_removed[]")
+    variant_rows = form.getlist('variants_json[]')
+    selected_variants = form.getlist('selected_variant[]')
 
     def _get(lst, i):
         return lst[i] if i < len(lst) else ""
@@ -6983,6 +7012,15 @@ def _process_tuning_form(
         )
         cost_raw = _get(costs, i).strip().replace(",", ".")
         mult_raw = _get(mults, i).strip().replace(",", ".")
+        variants, selected_variant = [], 0
+        try:
+            variants, selected_variant = tuning_work_variants.parse(_get(variant_rows, i), _get(selected_variants, i) or '0')
+        except ValueError as error:
+            errors.append(f'Работа №{i + 1}: {error}')
+        if variants:
+            chosen = variants[selected_variant]
+            cost_raw, mult_raw = str(chosen['cost_price']), '1'
+            direct_price_raw = str(chosen['price'])
         if direct_price_mode:
             cost_raw = mult_raw = ""
         if not name and not cost_raw and not mult_raw and not direct_price_raw:
@@ -7047,6 +7085,12 @@ def _process_tuning_form(
         ):
             price = 0.0 if price_pending else cost * mult
 
+        if variants:
+            cost = variants[selected_variant]['cost_price']
+            price = variants[selected_variant]['price']
+            mult = price / cost if cost else 0
+            price_pending = False
+
         # A discount on this one work, taken off its own price (the
         # order-wide discount then applies to what is left).
         list_price = None
@@ -7082,14 +7126,22 @@ def _process_tuning_form(
                     2,
                 )
 
+        if variants and not math.isfinite(work_discount_value):
+            errors.append(f'Работа №{row_num}: скидка должна быть конечным числом.')
+            work_discount_value = 0
+        if variants:
+            cost, mult, price = tuning_work_variants.amounts(variants[selected_variant], work_discount_type, work_discount_value)
+
         if name and cost is not None and mult is not None and price is not None:
             item_id_raw = _get(item_ids, i).strip()
             items.append({
                 "item_id": int(item_id_raw) if item_id_raw.isdigit() else None,
                 "work_name": name, "cost_price": cost, "multiplier": mult, "price": price,
                 "price_pending": price_pending,
-                "list_price": list_price,
+                "list_price": variants[selected_variant]['price'] if variants and list_price is None else list_price,
                 "discount_type": work_discount_type, "discount_value": work_discount_value,
+                "variants_json": json.dumps(variants, ensure_ascii=False) if variants else None,
+                "selected_variant": selected_variant,
             })
             # a work taken off the order stays in the list but isn't paid for
             if _get(item_removed, i).strip() != "1":
@@ -12548,7 +12600,7 @@ def add_tuning_order():
     if errors:
         return render_template(
             "tuning_form.html", edit_order=None, errors=errors, form_values=request.form,
-            items_prefill=None, boat_motors_prefill=_boat_motor_form_values(request.form),
+            items_prefill=_tuning_work_form_prefill(request.form), boat_motors_prefill=_boat_motor_form_values(request.form),
             sale_channels=_sales_channel_choices(db),
             client_contact_methods=CLIENT_CONTACT_METHODS,
             active_page="tuning", sub_page="orders",
@@ -12587,11 +12639,11 @@ def add_tuning_order():
         db.execute(
             "INSERT INTO tuning_order_items "
             "(order_id, work_name, cost_price, multiplier, price, price_pending, status, "
-            "list_price, discount_type, discount_value) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "list_price, discount_type, discount_value, variants_json, selected_variant) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (order_id, item["work_name"], item["cost_price"], item["multiplier"], item["price"],
              int(item["price_pending"]), DEFAULT_WORK_STATUS, item["list_price"],
-             item["discount_type"], item["discount_value"]),
+             item["discount_type"], item["discount_value"], item["variants_json"], item["selected_variant"]),
         )
     db.execute(
         "INSERT INTO projects (name, tuning_order_id, created_at) VALUES (?, ?, ?)",
@@ -12689,9 +12741,9 @@ def copy_tuning_order(order_id):
     db.execute(
         "INSERT INTO tuning_order_items "
         "(order_id, work_name, cost_price, multiplier, price, partner_price, "
-        "price_pending, status, list_price, discount_type, discount_value, position) "
+        "price_pending, status, list_price, discount_type, discount_value, position, variants_json, selected_variant) "
         "SELECT ?, work_name, cost_price, multiplier, price, partner_price, "
-        "price_pending, ?, list_price, discount_type, discount_value, position "
+        "price_pending, ?, list_price, discount_type, discount_value, position, variants_json, selected_variant "
         "FROM tuning_order_items WHERE order_id = ? AND status != 'removed' "
         "ORDER BY position, id",
         (copied_order_id, DEFAULT_WORK_STATUS, order_id),
@@ -13410,7 +13462,7 @@ def edit_tuning_order(order_id):
             deadline_view=_tuning_order_deadline_view(
                 order["deadline_date"], order["completed_at"], order["status"]
             ),
-            items_prefill=None, boat_motors_prefill=_boat_motor_form_values(request.form),
+            items_prefill=_tuning_work_form_prefill(request.form), boat_motors_prefill=_boat_motor_form_values(request.form),
             sale_channels=_sales_channel_choices(db),
             client_contact_methods=CLIENT_CONTACT_METHODS,
             active_page="tuning", sub_page=tuning_sub_page,
@@ -13487,20 +13539,20 @@ def edit_tuning_order(order_id):
         if item["item_id"] in existing_ids:
             db.execute(
                 "UPDATE tuning_order_items SET work_name=?, cost_price=?, multiplier=?, price=?, "
-                "price_pending=?, list_price=?, discount_type=?, discount_value=?, position=? WHERE id=?",
+                "price_pending=?, list_price=?, discount_type=?, discount_value=?, position=?, variants_json=?, selected_variant=? WHERE id=?",
                 (item["work_name"], item["cost_price"], item["multiplier"], item["price"],
                  int(item["price_pending"]), item["list_price"], item["discount_type"],
-                 item["discount_value"], position, item["item_id"]),
+                 item["discount_value"], position, item["variants_json"], item["selected_variant"], item["item_id"]),
             )
         else:
             db.execute(
                 "INSERT INTO tuning_order_items "
                 "(order_id, work_name, cost_price, multiplier, price, price_pending, status, "
-                "list_price, discount_type, discount_value, position) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "list_price, discount_type, discount_value, position, variants_json, selected_variant) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (order_id, item["work_name"], item["cost_price"], item["multiplier"], item["price"],
                  int(item["price_pending"]), DEFAULT_WORK_STATUS, item["list_price"],
-                 item["discount_type"], item["discount_value"], position),
+                 item["discount_type"], item["discount_value"], position, item["variants_json"], item["selected_variant"]),
             )
     _sync_tuning_boat_profiles(db)
     db.commit()

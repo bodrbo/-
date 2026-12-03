@@ -1,0 +1,23 @@
+<div class="work-type-menu hidden" id="workTypeMenu" role="menu" aria-label="Тип работы">
+  <button type="button" role="menuitem" data-work-type="normal">Обычная работа</button>
+  <button type="button" role="menuitem" data-work-type="variants">Вариативная работа</button>
+</div>
+<dialog id="workVariantsDialog" class="work-variants-dialog" aria-labelledby="workVariantsTitle">
+  <form method="dialog" id="workVariantsEditor">
+    <h2 id="workVariantsTitle">Варианты работы</h2>
+    <p class="hint">Добавьте варианты и выберите один. В сумму заказа входит только его стоимость. Скидка на работу применяется после выбора.</p>
+    <div id="workVariantsRows"></div>
+    <button type="button" class="btn-secondary" id="addWorkVariant">Добавить вариант</button>
+    <p id="workVariantsError" role="alert"></p>
+    <div class="modal-actions"><button type="button" class="btn-secondary" id="cancelWorkVariants">Отмена</button><button type="submit">Применить</button></div>
+  </form>
+</dialog>
+<template id="workVariantTemplate">
+  <div class="work-variant-editor-row">
+    <label class="work-variant-radio"><input type="radio" name="variant_choice" required>Выбрать</label>
+    <label>Название варианта<input type="text" class="variant-name" required maxlength="250"></label>
+    <label>Себестоимость, ₽<input class="variant-cost" type="number" min="0" max="999999999.99" step="0.01" required></label>
+    <label>Стоимость, ₽<input class="variant-price" type="number" min="0" max="999999999.99" step="0.01" required></label>
+    <button type="button" class="btn-secondary variant-remove" aria-label="Убрать вариант">×</button>
+  </div>
+</template>
