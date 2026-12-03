@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import json
+import hashlib
 import html
 import math
 import time
@@ -16496,6 +16497,15 @@ def _client_dealer_orders(db, client_id, with_payments):
     return result
 
 
+def _client_work_variant_offer(item):
+    offer = tuning_work_variants.public_variants(item)
+    if not offer["variants"]:
+        return None
+    revision = json.dumps([item["id"], item["work_name"], offer], sort_keys=True)
+    offer["revision"] = hashlib.sha256(revision.encode()).hexdigest()
+    return offer
+
+
 def _render_client_dashboard(
     db,
     client,
@@ -16594,15 +16604,32 @@ def _render_client_dashboard(
             "id, work_name, price, price_pending, status, "
             "list_price, discount_type, discount_value"
         )
+        if not (is_tuning_partner and o["source"] == SUBCONTRACT_REQUEST_SOURCE):
+            item_columns += ", variants_json, selected_variant"
         if is_tuning_partner:
             item_columns += ", partner_price"
         if is_admin_view:
             item_columns += ", cost_price, multiplier"
-        items = db.execute(
+        item_rows = db.execute(
             f"SELECT {item_columns} FROM tuning_order_items "
             "WHERE order_id = ? ORDER BY position, id",
             (o["id"],),
         ).fetchall()
+        items = []
+        for row in item_rows:
+            item = dict(row)
+            if item.pop("variants_json", None) not in (None, "", "[]"):
+                try:
+                    item["variant_offer"] = _client_work_variant_offer(row)
+                except ValueError:
+                    item["variant_unavailable"] = True
+            item.pop("selected_variant", None)
+            item["can_choose_variant"] = (
+                bool(item.get("variant_offer")) and not is_staff_view
+                and o["status"] in TUNING_ACTIVE_TOTAL_STATUSES
+                and item["status"] == "pending" and not item["price_pending"]
+            )
+            items.append(item)
         goods_columns = "id, product_id, product_name, quantity, unit_price, unit, list_price, discount_type, discount_value"
         if is_admin_view:
             goods_columns += ", cost_price"
@@ -16774,6 +16801,8 @@ def _render_client_dashboard(
         partner_request_view=partner_request_view,
         partner_request_counts=partner_request_counts,
         open_order_id=request.args.get("open_order", type=int),
+        open_work_id=request.args.get("open_work", type=int),
+        client_variant_error=session.pop("client_variant_error", None) if not is_staff_view else None,
         excursion_trips=excursion_trips,
         admin_name=(
             session.get("admin_name")
@@ -17445,42 +17474,101 @@ def update_client_contact_method(client_id):
 
 @app.route("/client/<token>/item/<int:item_id>/approve", methods=["POST"])
 def client_approve_item(token, item_id):
+    return _client_update_work_item(token, item_id, approve=True)
+
+
+@app.route("/client/<token>/item/<int:item_id>/variant", methods=["POST"])
+def client_select_work_variant(token, item_id):
+    return _client_update_work_item(token, item_id, approve=False)
+
+
+def _client_update_work_item(token, item_id, *, approve):
+    if request.headers.get("Sec-Fetch-Site") == "cross-site":
+        abort(403)
     db = get_db()
-    client = db.execute("SELECT * FROM clients WHERE token = ?", (token,)).fetchone()
-    if client is None:
-        return redirect(url_for("home"))
-    item = db.execute(
-        "SELECT toi.id, toi.status, toi.price_pending, toi.work_name, o.client_name, "
-        "o.equipment_type, o.boat_model, o.boat_registration_number, "
-        "o.motor_model, o.motor_serial_number "
-        "FROM tuning_order_items toi "
-        "JOIN tuning_orders o ON o.id = toi.order_id "
-        "WHERE toi.id = ? AND o.client_id = ?",
-        (item_id, client["id"]),
-    ).fetchone()
-    if (
-        item is not None
-        and item["status"] == "pending"
-        and not item["price_pending"]
-    ):
+    with db:
+        # Serialize reading the quote and saving the choice or approval.
+        db.execute("BEGIN IMMEDIATE")
+        client = db.execute("SELECT id FROM clients WHERE token = ?", (token,)).fetchone()
+        if client is None:
+            if approve:
+                return redirect(url_for("home"))
+            abort(404)
+        item = db.execute(
+            "SELECT toi.id, toi.order_id, toi.status, toi.price_pending, toi.work_name, "
+            "toi.variants_json, toi.selected_variant, toi.discount_type, toi.discount_value, "
+            "o.status AS order_status, o.source, o.client_name, o.equipment_type, o.boat_model, "
+            "o.boat_registration_number, o.motor_model, o.motor_serial_number "
+            "FROM tuning_order_items toi JOIN tuning_orders o ON o.id = toi.order_id "
+            "WHERE toi.id = ? AND o.client_id = ?",
+            (item_id, client["id"]),
+        ).fetchone()
+        if item is None:
+            if approve:
+                return redirect(url_for("client_dashboard", token=token))
+            abort(404)
+
+        target = url_for(
+            "client_dashboard", token=token, open_order=item["order_id"], open_work=item_id,
+            requests="outgoing" if request.form.get("requests") == "outgoing" else None,
+        )
+        variant_name = None
+        has_variants = item["variants_json"] not in (None, "", "[]")
+        if has_variants or not approve or request.form.get("variant_revision"):
+            membership = (
+                _client_segment_profile(db, client["id"], TUNING_SEGMENT)
+                if item["source"] == SUBCONTRACT_REQUEST_SOURCE else None
+            )
+            error = "Условия работы изменились. Проверьте вариант и его цену."
+            try:
+                offer = _client_work_variant_offer(item)
+            except ValueError:
+                offer = None
+            index = request.form.get("variant_index", type=int)
+            if (
+                item["status"] != "pending" or item["price_pending"]
+                or item["order_status"] not in TUNING_ACTIVE_TOTAL_STATUSES
+                or (membership and membership["relationship_type"] == CLIENT_RELATIONSHIP_PARTNER)
+            ):
+                error = "Эту работу уже нельзя изменить или согласовать."
+            elif (
+                offer and request.form.get("variant_revision") == offer["revision"]
+                and index is not None and 0 <= index < len(offer["variants"])
+                and (not approve or index == offer["selected_variant"])
+            ):
+                error = None
+            if error:
+                session["client_variant_error"] = [item_id, error]
+                return redirect(target, code=303)
+            variant_name = offer["variants"][index]["name"]
+            if not approve:
+                if index != offer["selected_variant"]:
+                    tuning_work_variants.select_variant(db, item, index)
+                    _recompute_order_totals(db, item["order_id"])
+                return redirect(target, code=303)
+        elif item["status"] != "pending" or item["price_pending"]:
+            return redirect(target, code=303)
         db.execute("UPDATE tuning_order_items SET status = 'approved' WHERE id = ?", (item_id,))
-        db.commit()
-        equipment_label = tuning_equipment_label(item)
-        dispatch_notification(
-            db,
-            EVENT_TUNING_WORK_APPROVED,
-            f"✅ Клиент согласовал работу\n"
-            f"Клиент: {html.escape(item['client_name'])} ({html.escape(equipment_label)})\n"
-            f"Работа: {html.escape(item['work_name'])}",
-            send_telegram_notification,
-            fallback_chat_id=TELEGRAM_APPROVAL_CHAT_ID,
-        )
-        send_push_notification(
-            "Клиент согласовал работу",
-            f"{item['client_name']} ({equipment_label}) — {item['work_name']}",
-            url="/tuning",
-        )
-    return redirect(url_for("client_dashboard", token=token))
+
+    approved_work = item["work_name"]
+    if variant_name:
+        approved_work += f" — {variant_name}"
+    equipment_label = tuning_equipment_label(item)
+    dispatch_notification(
+        db,
+        EVENT_TUNING_WORK_APPROVED,
+        f"✅ Клиент согласовал работу\n"
+        f"Клиент: {html.escape(item['client_name'])} ({html.escape(equipment_label)})\n"
+        f"Работа: {html.escape(approved_work)}",
+        send_telegram_notification,
+        fallback_chat_id=TELEGRAM_APPROVAL_CHAT_ID,
+    )
+    send_push_notification(
+        "Клиент согласовал работу",
+        f"{item['client_name']} ({equipment_label}) — {approved_work}",
+        url="/tuning",
+    )
+    return redirect(target, code=303)
 
 
 def _client_product_compatibility(db, product_id):

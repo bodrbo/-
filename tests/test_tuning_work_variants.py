@@ -1,4 +1,6 @@
 import json
+import re
+from unittest import mock
 from support import application_module as m
 import test_tuning_order_without_works as fixture
 from modules import tuning_work_variants as variants
@@ -13,6 +15,87 @@ class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
         data.add('variants_json[]', json.dumps(self.OPTIONS, ensure_ascii=False))
         data.add('selected_variant[]', str(selected))
         return data
+
+    def client_quote(self, *, status='estimate', suffix='V'):
+        data = self.variant_form(suffix=suffix)
+        data.add('item_discount_value[]', '10')
+        data.add('item_discount_type[]', 'percent')
+        data['discount_value'] = '20'
+        self.client.post('/tuning/add', data=data)
+        order = self.order(suffix)
+        with m.app.app_context():
+            db = m.get_db()
+            db.execute('UPDATE tuning_orders SET status=? WHERE id=?', (status, order['id']))
+            token = db.execute('SELECT token FROM clients WHERE id=?', (order['client_id'],)).fetchone()['token']
+            db.commit()
+        return f'/client/{token}', self.items(order['id'])[0]
+
+    def quote_revision(self, page):
+        match = re.search(r'name="variant_revision" value="([a-f0-9]{64})"', page)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_client_selects_then_approves_the_saved_variant(self):
+        page_url, item = self.client_quote()
+        http = m.app.test_client()
+        page = http.get(page_url).get_data(as_text=True)
+        original_revision = self.quote_revision(page)
+        self.assertIn('Вариант: Базовая', page)
+        self.assertIn('Премиум', page)
+        self.assertNotIn('cost_price', page)
+        self.assertNotIn('Себестоимость', page)
+        item_url = f"{page_url}/item/{item['id']}"
+        picked = http.post(item_url + '/variant', data={
+            'variant_revision': original_revision, 'variant_index': 1, 'price': 1,
+        }, follow_redirects=True)
+        self.assertEqual(picked.status_code, 200)
+        updated_page = picked.get_data(as_text=True)
+        self.assertIn('Вариант: Премиум', updated_page)
+        self.assertIn('504 ₽', updated_page)
+        self.assertIn('630 ₽', updated_page)
+        order = self.order('V')
+        item = self.items(order['id'])[0]
+        self.assertEqual((item['selected_variant'], item['cost_price'], item['price'], order['total']), (1, 250, 630, 504))
+
+        stale = http.post(item_url + '/approve', data={
+            'variant_revision': original_revision, 'variant_index': 0,
+        }, follow_redirects=True)
+        self.assertIn('Условия работы изменились', stale.get_data(as_text=True))
+        self.assertEqual(self.items(order['id'])[0]['status'], 'pending')
+
+        revision = self.quote_revision(updated_page)
+        with mock.patch.object(m, 'dispatch_notification') as notify, mock.patch.object(m, 'send_push_notification'):
+            approved = http.post(item_url + '/approve', data={
+                'variant_revision': revision, 'variant_index': 1,
+            }, follow_redirects=True).get_data(as_text=True)
+            self.assertIn('Премиум', notify.call_args.args[2])
+        self.assertIn('Вариант: Премиум', approved)
+        self.assertNotIn('data-client-variant>', approved)
+        http.post(item_url + '/variant', data={'variant_revision': revision, 'variant_index': 0})
+        item = self.items(order['id'])[0]
+        self.assertEqual((item['status'], item['selected_variant'], self.order('V')['total']), ('approved', 1, 504))
+
+    def test_variant_changes_require_ownership_and_an_active_quote(self):
+        page_url, item = self.client_quote()
+        other_url, _ = self.client_quote(suffix='other')
+        http = m.app.test_client()
+        revision = self.quote_revision(http.get(page_url).get_data(as_text=True))
+        path = f"/item/{item['id']}/variant"
+        request_data = {'variant_revision': revision, 'variant_index': 1}
+        self.assertEqual(http.post(other_url + path, data=request_data).status_code, 404)
+        self.assertEqual(http.post(page_url + path, data=request_data,
+                                   headers={'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
+        invalid = http.post(page_url + path, data={**request_data, 'variant_index': 20}, follow_redirects=True)
+        self.assertIn('Условия работы изменились', invalid.get_data(as_text=True))
+        order = self.order('V')
+        with m.app.app_context():
+            db = m.get_db()
+            db.execute("UPDATE tuning_orders SET status='cancelled' WHERE id=?", (order['id'],))
+            db.commit()
+        rejected = http.post(page_url + path, data=request_data, follow_redirects=True)
+        self.assertIn('Эту работу уже нельзя изменить', rejected.get_data(as_text=True))
+        self.assertEqual(self.items(order['id'])[0]['selected_variant'], 0)
+        self.assertEqual(self.order('V')['total'], 216)
 
     def test_create_and_switch_persist_exact_selected_cost_and_total(self):
         self.assertEqual(self.client.post('/tuning/add', data=self.variant_form()).status_code, 302)

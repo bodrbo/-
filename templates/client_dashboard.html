@@ -4,6 +4,9 @@
 {% set is_manager_view = viewer_role == 'manager' %}
 {% set is_staff_view = is_admin_view or is_manager_view %}
 {% set is_partner_contact = client_relationship == 'partner' %}
+{% macro cabinet_money(value) -%}
+  {{ value|money(2 if value|round(2) != value|round else 0) }}
+{%- endmacro %}
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -240,7 +243,7 @@
     {% endif %}
   </section>
   {% else %}
-  <div class="totals-grid{{ ' partner-totals-grid' if is_tuning_partner }}">
+  <div class="totals-grid{{ ' partner-totals-grid' if is_tuning_partner }}" data-client-order-totals>
     {% if not is_tuning_partner %}
     <div class="panel total-card">
       <span class="k">Техника</span>
@@ -249,7 +252,7 @@
     {% endif %}
     <div class="panel total-card">
       <span class="k">Сумма по заказам</span>
-      <span class="v">{{ grand_total|money }} ₽</span>
+      <span class="v">{{ cabinet_money(grand_total) }} ₽</span>
     </div>
     <div class="panel total-card">
       <span class="k">Оплачено</span>
@@ -257,7 +260,7 @@
     </div>
     <div class="panel total-card total-card-grand">
       <span class="k">Осталось доплатить</span>
-      <span class="v">{{ remaining_total|money }} ₽</span>
+      <span class="v">{{ cabinet_money(remaining_total) }} ₽</span>
     </div>
   </div>
 
@@ -413,11 +416,11 @@
           <span class="oc-total">{{ (o.partner_work_total|money ~ ' ₽') if o.partner_response_ready else 'Требуется расчёт' }}</span>
           {% if o.partner_response_ready %}<span class="oc-status paid">{{ 'Расчёт получен' if is_admin_view else 'Расчёт отправлен' }}</span>{% endif %}
           {% else %}
-          <span class="oc-total">{{ o.total|money }} ₽</span>
+          <span class="oc-total">{{ cabinet_money(o.total) }} ₽</span>
           {% if o.remaining <= 0 %}
           <span class="oc-status paid">Оплачено</span>
           {% else %}
-          <span class="oc-status">К доплате {{ o.remaining|money }} ₽</span>
+          <span class="oc-status">К доплате {{ cabinet_money(o.remaining) }} ₽</span>
           {% endif %}
           {% endif %}
           <span class="chev" aria-hidden="true"></span>
@@ -428,11 +431,11 @@
               <span>Общая сумма</span>
               {% if incoming_subcontract %}
               <strong>{{ (o.partner_quote_total|money ~ ' ₽') if o.partner_quote_ready else 'Ждёт расчёта' }}</strong>
-              {% else %}<strong>{{ o.total|money }} ₽</strong>{% endif %}
+              {% else %}<strong>{{ cabinet_money(o.total) }} ₽</strong>{% endif %}
             </div>
             <div>
               <span>Работы{% if not incoming_subcontract and o.discount_value %}, до скидки{% endif %}</span>
-              <strong>{{ (o.partner_work_total if incoming_subcontract else o.work_total)|money }} ₽</strong>
+              <strong>{{ cabinet_money(o.partner_work_total if incoming_subcontract else o.work_total) }} ₽</strong>
             </div>
             <div>
               <span>Товары{% if not incoming_subcontract and o.discount_value %}, до скидки{% endif %}</span>
@@ -441,7 +444,7 @@
             {% if not incoming_subcontract and not is_tuning_partner and o.work_discount_total > 0 %}
             <div>
               <span>Скидки на работы</span>
-              <strong class="work-discount-total">−{{ o.work_discount_total|money }} ₽</strong>
+              <strong class="work-discount-total">−{{ cabinet_money(o.work_discount_total) }} ₽</strong>
             </div>
             {% endif %}
           </div>
@@ -474,8 +477,38 @@
               <thead><tr><th>Работа</th>{% if is_admin_view %}<th>Себестоимость, ₽</th><th>Коэффициент</th>{% endif %}{% if not incoming_subcontract %}<th>{{ 'Закрытая цена, ₽' if is_tuning_partner else 'Цена, ₽' }}</th>{% endif %}{% if is_tuning_partner %}<th>{{ 'Закрытая цена, ₽' if incoming_subcontract else 'Открытая цена, ₽' }}</th>{% endif %}<th>Статус</th><th></th></tr></thead>
               <tbody>
                 {% for item in o.work_items %}
+                {% set offer = item.variant_offer %}
                 <tr class="{{ 'row-pending' if item.status == 'pending' else 'row-removed' if item.status == 'removed' }}">
-                  <td>{{ item.work_name }}</td>
+                  <td>
+                    {{ item.work_name }}
+                    {% if item.can_choose_variant %}
+                    <details class="client-work-variants" id="work-variants-{{ item.id }}" {{ 'open' if open_work_id == item.id }}>
+                      <summary>Вариант: {{ offer.variants[offer.selected_variant].name }}</summary>
+                      <form method="post" action="{{ url_for('client_select_work_variant', token=client.token, item_id=item.id) }}"
+                            data-client-variant>
+                        <input type="hidden" name="variant_revision" value="{{ offer.revision }}">
+                        {% if is_tuning_partner %}<input type="hidden" name="requests" value="outgoing">{% endif %}
+                        <div role="group" aria-label="Варианты работы {{ item.work_name }}">
+                          {% for variant in offer.variants %}
+                          <label>
+                            <input type="radio" name="variant_index" value="{{ loop.index0 }}"
+                                   {{ 'checked' if loop.index0 == offer.selected_variant }}>
+                            <span>{{ variant.name }}</span>
+                            <strong>{{ cabinet_money(variant.price) }} ₽</strong>
+                          </label>
+                          {% endfor %}
+                        </div>
+                        <button type="submit" class="btn-secondary">Выбрать вариант</button>
+                        <p class="client-work-variant-error" role="alert" data-variant-error hidden></p>
+                      </form>
+                    </details>
+                    {% elif offer %}
+                    <div class="hint">Вариант: {{ offer.variants[offer.selected_variant].name }}</div>
+                    {% endif %}
+                    {% if client_variant_error and client_variant_error[0] == item.id %}
+                    <p class="client-work-variant-error" role="alert">{{ client_variant_error[1] }}</p>
+                    {% endif %}
+                  </td>
                   {% if is_admin_view %}
                   <td class="amount client-admin-cost">{{ item.cost_price|money if not item.price_pending else '—' }}</td>
                   <td class="client-admin-multiplier">{{ ('× ' ~ (item.multiplier|float|round(2))) if not item.price_pending else '—' }}</td>
@@ -484,11 +517,11 @@
                     {% if item.price_pending %}Ждёт расчёта
                     {% elif item_discount_amount(item) > 0 and not is_tuning_partner %}
                     <span class="work-discounted">
-                      <s class="work-price-was">{{ item_list_price(item)|money }} ₽</s>
-                      <strong>{{ item.price|money }} ₽</strong>
+                      <s class="work-price-was">{{ cabinet_money(item_list_price(item)) }} ₽</s>
+                      <strong>{{ cabinet_money(item.price) }} ₽</strong>
                       <span class="work-discount-badge" title="Скидка на эту работу">Скидка {{ item_discount_label(item) }}</span>
                     </span>
-                    {% else %}{{ item.price|money }} ₽{% endif %}
+                    {% else %}{{ cabinet_money(item.price) }} ₽{% endif %}
                   </td>{% endif %}
                   {% if is_tuning_partner %}
                   <td class="partner-open-price-cell">
@@ -533,9 +566,16 @@
                       </svg>
                     </button>
                     {% endif %}
-                    {% if item.status == 'pending' and not item.price_pending and not is_admin_view %}
+                    {% if item.status == 'pending' and not item.price_pending and not is_admin_view and not incoming_subcontract
+                          and not item.variant_unavailable and (not offer or item.can_choose_variant) %}
                     <form action="{{ url_for('client_approve_item', token=client.token, item_id=item.id) }}" method="post">
-                      <button type="submit" class="icon-btn approve" title="Согласовать работу">
+                      {% if is_tuning_partner %}<input type="hidden" name="requests" value="outgoing">{% endif %}
+                      {% if offer %}
+                      <input type="hidden" name="variant_revision" value="{{ offer.revision }}">
+                      <input type="hidden" name="variant_index" value="{{ offer.selected_variant }}">
+                      {% endif %}
+                      {% set approval_label = 'Согласовать работу' ~ (': ' ~ offer.variants[offer.selected_variant].name if offer else '') %}
+                      <button type="submit" class="icon-btn approve" aria-label="{{ approval_label }}" title="{{ approval_label }}">
                         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M4 10.5l4 4 8-9"/>
                         </svg>
@@ -606,7 +646,7 @@
           {% else %}
           <p class="hint" style="margin-top:14px;">
             Скидка на весь заказ {{ (o.discount_value|float|round(1)|string ~ '%') if o.discount_type != 'amount' else (o.discount_value|money ~ ' ₽') }} · Оплачено {{ o.paid_amount|money }} ₽ ·
-            К доплате {{ o.remaining|money }} ₽
+            К доплате {{ cabinet_money(o.remaining) }} ₽
           </p>
           {% endif %}
           {% if o.receipt_payments %}
@@ -1105,6 +1145,7 @@ document.addEventListener('keydown', function (event) {
   if (event.key === 'Escape') closeProductCard();
 });
 </script>
+{% if not is_staff_view %}<script src="{{ url_for('static', filename='client-work-variants.js') }}" defer></script>{% endif %}
 <script src="{{ url_for('static', filename='loader.js') }}"></script>
 
 </body>

@@ -12695,6 +12695,15 @@ button.partner-open-price-save svg {
 .client-cabinet .order-card-amount-breakdown > div { padding: 2px 14px 14px 0; background: transparent; }
 .client-cabinet .order-card-amount-breakdown > div + div { padding-left: 14px; border-left: 1px solid var(--hairline-soft); }
 .client-cabinet .client-order-terms { margin-bottom: 18px; }
+.client-cabinet .client-work-variants { margin-top: 6px; white-space: normal; }
+.client-cabinet .client-work-variants summary { color: var(--brass-strong); cursor: pointer; }
+.client-cabinet .client-work-variants form { margin-top: 6px; }
+.client-cabinet .client-work-variants label { display: flex; align-items: start; gap: 8px; padding: 6px 0; cursor: pointer; }
+.client-cabinet .client-work-variants input[type="radio"] { flex: none; width: auto; margin: 3px 0 0; }
+.client-cabinet .client-work-variants label span { overflow-wrap: anywhere; }
+.client-cabinet .client-work-variants label strong { white-space: nowrap; }
+.client-cabinet.client-variants-enhanced [data-client-variant] button[type="submit"] { display: none; }
+.client-cabinet .client-work-variant-error { margin: 6px 0 0; color: var(--danger); }
 
 .client-cabinet .partner-quote-panel { border: 0; border-top: 1px solid var(--hairline-soft); border-radius: 0; background: transparent; }
 .client-cabinet .partner-quote-totals .partner-quote-grand { background: transparent; }
