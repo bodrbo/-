@@ -47,8 +47,8 @@ def select_variant(db, item, index):
     if not variants:
         raise ValueError('У этой работы нет вариантов.')
     cost, multiplier, price = amounts(variants[index], item['discount_type'], item['discount_value'])
-    db.execute('UPDATE tuning_order_items SET selected_variant=?, cost_price=?, multiplier=?, list_price=?, price=?, price_pending=0 WHERE id=?',
-               (index, cost, multiplier, variants[index]['price'], price, item['id']))
+    db.execute('UPDATE tuning_order_items SET work_name=?, selected_variant=?, cost_price=?, multiplier=?, list_price=?, price=?, price_pending=0 WHERE id=?',
+               (variants[index]['name'], index, cost, multiplier, variants[index]['price'], price, item['id']))
     return variants[index]
 
 
@@ -56,3 +56,14 @@ def public_variants(item):
     """Only public names/prices; never serialize cost_price to a customer."""
     variants, selected = parse(item['variants_json'], item['selected_variant'])
     return {'variants': [{'name': v['name'], 'price': amounts(v, item['discount_type'], item['discount_value'])[2]} for v in variants], 'selected_variant': selected}
+
+
+def sync_names(db):
+    """Normalize existing variant works on startup without changing prices."""
+    for item_id, name, raw, selected in db.execute("SELECT id, work_name, variants_json, selected_variant FROM tuning_order_items WHERE variants_json IS NOT NULL AND variants_json != '' AND variants_json != '[]'").fetchall():
+        try:
+            variants, index = parse(raw, selected)
+        except ValueError:
+            continue
+        if variants and name != variants[index]['name']:
+            db.execute('UPDATE tuning_order_items SET work_name=? WHERE id=?', (variants[index]['name'], item_id))

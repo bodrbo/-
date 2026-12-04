@@ -14,9 +14,13 @@
     choice.classList.toggle('hidden', !variants.length);
     row.querySelector('.work-variant-trigger').textContent = variants.length ? 'Варианты ('+variants.length+') ▾' : 'Обычная ▾';
     row.querySelectorAll('.work-cost,.work-multiplier,.work-direct-price').forEach(function(input){input.readOnly=!!variants.length;});
+    var name = row.querySelector('.work-name');
+    name.classList.toggle('hidden', !!variants.length);
+    name.readOnly = !!variants.length;
     if (!variants.length) return;
     var chosen = variants[index];
     if (!chosen) return;
+    name.value = chosen.name;
     var cost = row.querySelector('.work-cost'), mult = row.querySelector('.work-multiplier'), direct = row.querySelector('.work-direct-price');
     if (cost) cost.value = chosen.cost_price;
     if (mult) mult.value = Number(chosen.cost_price) ? Number(chosen.price)/Number(chosen.cost_price) : 0;
@@ -25,7 +29,7 @@
   }
   function hideMenu(){menu.classList.add('hidden');}
   function showMenu(row,x,y){currentRow=row;menu.classList.remove('hidden');menu.style.left=Math.max(0,Math.min(x,window.innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(0,Math.min(y,window.innerHeight-menu.offsetHeight-8))+'px';menu.querySelector('button').focus();}
-  container.addEventListener('contextmenu',function(event){if(!event.target.matches('.work-name'))return;event.preventDefault();showMenu(event.target.closest('.work-row'),event.clientX,event.clientY);});
+  container.addEventListener('contextmenu',function(event){if(!event.target.matches('.work-name,.work-variant-choice'))return;event.preventDefault();showMenu(event.target.closest('.work-row'),event.clientX,event.clientY);});
   container.addEventListener('click',function(event){var button=event.target.closest('.work-variant-trigger');if(!button)return;var rect=button.getBoundingClientRect();showMenu(button.closest('.work-row'),rect.left,rect.bottom);});
   container.addEventListener('change',function(event){if(!event.target.matches('.work-variant-choice'))return;var row=event.target.closest('.work-row');row.querySelector('.work-variant-selected').value=event.target.value;sync(row);});
   document.addEventListener('pointerdown',function(event){if(!menu.contains(event.target)&&!event.target.closest('.work-variant-trigger'))hideMenu();});

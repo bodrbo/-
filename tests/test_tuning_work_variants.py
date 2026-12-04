@@ -126,6 +126,30 @@ class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
         self.assertIn('Премиум',response.get_data(as_text=True))
         self.assertEqual(len(self.items(order['id'])),1)
 
+    def test_selected_variant_is_the_only_work_name(self):
+        data = self.variant_form()
+        data['work_name[]']=''
+        self.assertEqual(self.client.post('/tuning/add',data=data).status_code,302)
+        order=self.order('V');item=self.items(order['id'])[0]
+        self.assertEqual(item['work_name'],'Базовая')
+        with m.app.app_context():
+            db=m.get_db()
+            variants.select_variant(db,item,1)
+            db.commit()
+        self.assertEqual(self.items(order['id'])[0]['work_name'],'Премиум')
+
+    def test_existing_names_are_backfilled_on_plain_sqlite_connection(self):
+        import sqlite3
+        db=sqlite3.connect(':memory:')
+        try:
+            db.execute('CREATE TABLE tuning_order_items (id INTEGER, work_name TEXT, variants_json TEXT, selected_variant INTEGER)')
+            db.execute('INSERT INTO tuning_order_items VALUES (1, ?, ?, 1)', ('Отдельное название',json.dumps(self.OPTIONS)))
+            variants.sync_names(db)
+            variants.sync_names(db)
+            self.assertEqual(db.execute('SELECT work_name FROM tuning_order_items').fetchone()[0],'Премиум')
+        finally:
+            db.close()
+
     def test_create_and_switch_persist_exact_selected_cost_and_total(self):
         self.assertEqual(self.client.post('/tuning/add', data=self.variant_form()).status_code, 302)
         order = self.order('V');item = self.items(order['id'])[0]
