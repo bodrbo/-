@@ -40,7 +40,8 @@ class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
         http = m.app.test_client()
         page = http.get(page_url).get_data(as_text=True)
         original_revision = self.quote_revision(page)
-        self.assertIn('Вариант: Базовая', page)
+        self.assertIn('<summary>Базовая</summary>', page)
+        self.assertNotIn('Обшивка', page)
         self.assertIn('Премиум', page)
         self.assertNotIn('cost_price', page)
         self.assertNotIn('Себестоимость', page)
@@ -50,12 +51,13 @@ class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
         }, follow_redirects=True)
         self.assertEqual(picked.status_code, 200)
         updated_page = picked.get_data(as_text=True)
-        self.assertIn('Вариант: Премиум', updated_page)
+        self.assertIn('<summary>Премиум</summary>', updated_page)
         self.assertIn('504 ₽', updated_page)
         self.assertIn('630 ₽', updated_page)
         order = self.order('V')
         item = self.items(order['id'])[0]
-        self.assertEqual((item['selected_variant'], item['cost_price'], item['price'], order['total']), (1, 250, 630, 504))
+        self.assertEqual((item['work_name'], item['selected_variant'], item['cost_price'], item['price'], order['total']),
+                         ('Премиум', 1, 250, 630, 504))
 
         stale = http.post(item_url + '/approve', data={
             'variant_revision': original_revision, 'variant_index': 0,
@@ -68,8 +70,8 @@ class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
             approved = http.post(item_url + '/approve', data={
                 'variant_revision': revision, 'variant_index': 1,
             }, follow_redirects=True).get_data(as_text=True)
-            self.assertIn('Премиум', notify.call_args.args[2])
-        self.assertIn('Вариант: Премиум', approved)
+            self.assertEqual(notify.call_args.args[2].splitlines()[-1], 'Работа: Премиум')
+        self.assertRegex(approved, r'<td>\s*Премиум\s*</td>')
         self.assertNotIn('data-client-variant>', approved)
         http.post(item_url + '/variant', data={'variant_revision': revision, 'variant_index': 0})
         item = self.items(order['id'])[0]

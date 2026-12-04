@@ -480,10 +480,9 @@
                 {% set offer = item.variant_offer %}
                 <tr class="{{ 'row-pending' if item.status == 'pending' else 'row-removed' if item.status == 'removed' }}">
                   <td>
-                    {{ item.work_name }}
                     {% if item.can_choose_variant %}
                     <details class="client-work-variants" id="work-variants-{{ item.id }}" {{ 'open' if open_work_id == item.id }}>
-                      <summary>Вариант: {{ offer.variants[offer.selected_variant].name }}</summary>
+                      <summary>{{ item.work_name }}</summary>
                       <form method="post" action="{{ url_for('client_select_work_variant', token=client.token, item_id=item.id) }}"
                             data-client-variant>
                         <input type="hidden" name="variant_revision" value="{{ offer.revision }}">
@@ -502,8 +501,8 @@
                         <p class="client-work-variant-error" role="alert" data-variant-error hidden></p>
                       </form>
                     </details>
-                    {% elif offer %}
-                    <div class="hint">Вариант: {{ offer.variants[offer.selected_variant].name }}</div>
+                    {% else %}
+                    {{ item.work_name }}
                     {% endif %}
                     {% if client_variant_error and client_variant_error[0] == item.id %}
                     <p class="client-work-variant-error" role="alert">{{ client_variant_error[1] }}</p>
@@ -574,7 +573,7 @@
                       <input type="hidden" name="variant_revision" value="{{ offer.revision }}">
                       <input type="hidden" name="variant_index" value="{{ offer.selected_variant }}">
                       {% endif %}
-                      {% set approval_label = 'Согласовать работу' ~ (': ' ~ offer.variants[offer.selected_variant].name if offer else '') %}
+                      {% set approval_label = 'Согласовать работу' ~ (': ' ~ item.work_name if offer else '') %}
                       <button type="submit" class="icon-btn approve" aria-label="{{ approval_label }}" title="{{ approval_label }}">
                         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M4 10.5l4 4 8-9"/>

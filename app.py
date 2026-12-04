@@ -17497,7 +17497,6 @@ def _client_update_work_item(token, item_id, *, approve):
             "client_dashboard", token=token, open_order=item["order_id"], open_work=item_id,
             requests="outgoing" if request.form.get("requests") == "outgoing" else None,
         )
-        variant_name = None
         has_variants = item["variants_json"] not in (None, "", "[]")
         if has_variants or not approve or request.form.get("variant_revision"):
             membership = (
@@ -17525,7 +17524,6 @@ def _client_update_work_item(token, item_id, *, approve):
             if error:
                 session["client_variant_error"] = [item_id, error]
                 return redirect(target, code=303)
-            variant_name = offer["variants"][index]["name"]
             if not approve:
                 if index != offer["selected_variant"]:
                     tuning_work_variants.select_variant(db, item, index)
@@ -17536,8 +17534,6 @@ def _client_update_work_item(token, item_id, *, approve):
         db.execute("UPDATE tuning_order_items SET status = 'approved' WHERE id = ?", (item_id,))
 
     approved_work = item["work_name"]
-    if variant_name:
-        approved_work += f" — {variant_name}"
     equipment_label = tuning_equipment_label(item)
     dispatch_notification(
         db,
