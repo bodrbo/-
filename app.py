@@ -12279,9 +12279,7 @@ def hull_diagnostic_sheet(sheet_id):
     if sheet is None:
         return redirect(url_for("tuning_diagnostics"))
 
-    defects = db.execute(
-        "SELECT * FROM hull_diagnostic_defects WHERE sheet_id = ? ORDER BY id", (sheet_id,)
-    ).fetchall()
+    defects = _numbered_hull_defects(db, sheet_id)
     defects_by_view = {v: [] for v in HULL_VIEWS}
     for d in defects:
         if d["view"] in defects_by_view:
@@ -12292,6 +12290,12 @@ def hull_diagnostic_sheet(sheet_id):
         defects=defects, defect_photos=_hull_defect_photos(db, sheet_id), active_page="tuning", sub_page="diagnostics", diag_page="hull",
         **_hull_template_context(db, sheet),
     )
+
+
+def _numbered_hull_defects(db, sheet_id):
+    """One sequence per sheet, shared by all views and both viewers."""
+    rows = db.execute('SELECT * FROM hull_diagnostic_defects WHERE sheet_id=? ORDER BY id', (sheet_id,)).fetchall()
+    return [dict(row, number=number) for number, row in enumerate(rows, start=1)]
 
 
 def _hull_defect_photos(db, sheet_id):
@@ -17644,9 +17648,7 @@ def client_hull_diagnostic_sheet(token, sheet_id):
     if sheet is None:
         return redirect(url_for("client_dashboard", token=token))
 
-    defects = db.execute(
-        "SELECT * FROM hull_diagnostic_defects WHERE sheet_id = ? ORDER BY id", (sheet_id,)
-    ).fetchall()
+    defects = _numbered_hull_defects(db, sheet_id)
     defects_by_view = {v: [] for v in HULL_VIEWS}
     for d in defects:
         if d["view"] in defects_by_view:

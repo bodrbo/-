@@ -13131,3 +13131,9 @@ button.partner-open-price-save svg {
 .work-variant-radio input {width:auto;}
 .work-row .work-variant-choice {max-width:260px;}
 @media(max-width:560px){.work-variant-editor-row{grid-template-columns:1fr 1fr;}.work-variant-editor-row label:nth-child(2){grid-column:1/-1;}.work-variants-dialog{padding:16px;}}
+
+/* One visible defect number across the sheet, including the mirrored outline. */
+.hull-point.active {box-sizing:border-box;width:26px;height:26px;margin:-13px 0 0 -13px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;line-height:1;}
+.hull-point-number {pointer-events:none;}
+.hull-canvas-mirror .hull-point.active {transform:none;}
+.hull-defect-number {font-weight:700;white-space:nowrap;}

@@ -43,6 +43,25 @@ class HullDefectPhotoTests(fixture.TuningHullTemplateTests):
         with m.app.app_context():
             return m.get_db().execute('SELECT p.* FROM hull_defect_photos p JOIN hull_diagnostic_defects d ON d.id=p.defect_id WHERE d.sheet_id=?', (self.sheet_id,)).fetchall()
 
+    def test_defect_numbers_continue_across_views_and_restart_per_sheet(self):
+        import re
+        for view in ('right', 'bottom', 'top', 'left'):
+            self.client.post(f'/tuning/diagnostics/hull/{self.sheet_id}/defect/add', data=dict(view=view, x_pct=20, y_pct=30, defect_type='Скол', defect_size='1 см'))
+        page = self.page()
+        self.assertEqual(re.findall(r'class="hull-point-number">(\d+)</span>', page), ['2', '3', '4', '1'])
+        self.assertEqual(re.findall(r'class="hull-defect-number">(\d+)</td>', page), ['1', '2', '3', '4'])
+        self.assertIn('data-photo-description="Дефект №4 · Левый борт', page)
+        with m.app.app_context():
+            db = m.get_db()
+            other_id = db.execute("INSERT INTO hull_diagnostic_sheets (boat_name,created_at) VALUES ('Второй лист','2026-12-04')").lastrowid
+            try:
+                db.execute("INSERT INTO hull_diagnostic_defects (sheet_id,view,x_pct,y_pct,defect_type,defect_size,created_at) VALUES (?, 'left', 1, 1, 'Скол','1 см','2026-12-04')", (other_id,))
+                self.assertEqual(m._numbered_hull_defects(db, other_id)[0]['number'], 1)
+            finally:
+                db.execute('DELETE FROM hull_diagnostic_defects WHERE sheet_id=?', (other_id,))
+                db.execute('DELETE FROM hull_diagnostic_sheets WHERE id=?', (other_id,))
+                db.commit()
+
     def test_create_append_read_and_remove_photos(self):
         response = self.create([self.image(), self.image()])
         self.assertEqual(response.status_code, 200)
