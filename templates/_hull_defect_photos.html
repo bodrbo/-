@@ -1,9 +1,11 @@
+<span class="row-actions">
 <button type="button" class="icon-btn hull-defect-photo-button" onclick="openHullDefect({{ d.id }})" title="Открыть фото ({{ defect_photos.get(d.id, [])|length }})" aria-label="Открыть фото дефекта №{{ d.number }}: {{ d.defect_type }} ({{ defect_photos.get(d.id, [])|length }})">
   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
     <path d="M1.6 10S4.8 4.5 10 4.5 18.4 10 18.4 10 15.2 15.5 10 15.5 1.6 10 1.6 10z"/>
     <circle cx="10" cy="10" r="2.4"/>
   </svg>
 </button>
+</span>
 <div hidden id="hull-defect-{{ d.id }}" data-photo-description="Дефект №{{ d.number }} · {{ d.view|hull_view_label }} · {{ d.defect_type }} · {{ d.defect_size }}">
   {% for photo in defect_photos.get(d.id, []) %}
     {% set photo_url = url_for('client_hull_defect_photo', token=token, photo_id=photo.id) if token is defined else url_for('admin_hull_defect_photo', photo_id=photo.id) %}

@@ -13111,7 +13111,6 @@ button.partner-open-price-save svg {
 .hull-defect-upload input {max-width:100%;}
 #defect-modal .modal-box {max-height:85vh;overflow-y:auto;}
 
-.hull-defect-photo-button svg {width:20px;height:20px;}
 .hull-defect-tools {display:flex;flex-direction:column;gap:16px;margin-top:16px;}
 .hull-defect-tools form[hidden] {display:none;}
 
