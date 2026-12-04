@@ -97,6 +97,35 @@ class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
         self.assertEqual(self.items(order['id'])[0]['selected_variant'], 0)
         self.assertEqual(self.order('V')['total'], 216)
 
+    def test_edit_validation_error_keeps_variants_and_saved_work_panels(self):
+        self.client.post('/tuning/add', data=self.variant_form())
+        order = self.order('V');item = self.items(order['id'])[0]
+        data = self.variant_form(selected=1,item_id=item['id'])
+        data.add('item_discount_value[]','900');data.add('item_discount_type[]','amount')
+        response = self.client.post(f"/tuning/edit/{order['id']}", data=data)
+        self.assertEqual(response.status_code,400)
+        html = response.get_data(as_text=True)
+        self.assertIn('скидка не может быть больше цены работы', html)
+        self.assertIn('Премиум',html)
+        self.assertIn('Остаток бюджета на труд',html)
+        self.assertEqual(self.items(order['id'])[0]['selected_variant'],0)
+        self.assertEqual(self.order('V')['total'],300)
+        data['item_discount_value[]']='90'
+        retry = self.client.post(f"/tuning/edit/{order['id']}", data=data, follow_redirects=True)
+        self.assertEqual(retry.status_code,200)
+        self.assertEqual(self.items(order['id'])[0]['selected_variant'],1)
+        self.assertEqual(self.order('V')['total'],610)
+
+    def test_invalid_new_variant_row_does_not_render_unsaved_work_status(self):
+        self.client.post('/tuning/add', data=self.variant_form())
+        order = self.order('V')
+        data = self.variant_form(item_id=None)
+        data['order_date']='invalid'
+        response = self.client.post(f"/tuning/edit/{order['id']}", data=data)
+        self.assertEqual(response.status_code,400)
+        self.assertIn('Премиум',response.get_data(as_text=True))
+        self.assertEqual(len(self.items(order['id'])),1)
+
     def test_create_and_switch_persist_exact_selected_cost_and_total(self):
         self.assertEqual(self.client.post('/tuning/add', data=self.variant_form()).status_code, 302)
         order = self.order('V');item = self.items(order['id'])[0]

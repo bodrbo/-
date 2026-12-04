@@ -6848,7 +6848,8 @@ def _tuning_work_form_prefill(form):
     for i, name in enumerate(form.getlist('work_name[]')):
         cost, mult = number('cost_price', i), number('multiplier', i)
         price = number('open_price', i) if form.getlist('open_price[]') else cost * mult
-        rows.append(dict(id=raw('item_id', i), work_name=name, cost_price=cost, multiplier=mult,
+        item_id = raw('item_id', i)
+        rows.append(dict(id=int(item_id) if item_id.isdigit() else None, work_name=name, cost_price=cost, multiplier=mult,
             price=price, price_pending=not (raw('cost_price', i) or raw('multiplier', i) or raw('open_price', i)), status='removed' if raw('item_removed', i)=='1' else 'pending',
             partner_price=None, list_price=None, discount_type=raw('item_discount_type', i, 'percent'),
             discount_value=number('item_discount_value', i), variants_json=raw('variants_json', i),
@@ -13315,7 +13316,7 @@ def edit_tuning_order(order_id):
         (order_id,),
     ).fetchone()["total"]
 
-    if request.method == "GET":
+    def render_order_form(errors=None, submitted_form=None):
         boat_motors = _tuning_order_motors(db, order_id)
         for motor in boat_motors:
             motor["profile_id"] = _tuning_equipment_profile_id(db, "motor", motor["motor_model"])
@@ -13382,12 +13383,25 @@ def edit_tuning_order(order_id):
         }
         notes = _order_notes(db, order_id)
         reminder_recipients = _note_reminder_recipients(db)
+        draft_items = items
+        if submitted_form is not None:
+            draft_items = _tuning_work_form_prefill(submitted_form)
+            saved_items = {item['id']: item for item in items}
+            for draft in draft_items:
+                saved = saved_items.get(draft['id'])
+                if saved is not None:
+                    merged = dict(saved)
+                    merged.update(draft)
+                    merged['status'] = saved['status']
+                    merged['partner_price'] = saved.get('partner_price')
+                    draft.clear()
+                    draft.update(merged)
         return render_template(
-            "tuning_form.html", edit_order=order, errors=None, form_values=form_values,
+            "tuning_form.html", edit_order=order, errors=errors, form_values=submitted_form if submitted_form is not None else form_values,
             payment_terms=payment_terms, payment_terms_label=tuning_payment_terms.payment_terms_label(payment_terms),
             pending_price_count=tuning_order_pending_price_count(db, order_id),
             deadline_view=deadline_view,
-            items_prefill=items, boat_motors_prefill=boat_motors,
+            items_prefill=draft_items, items_for_status=items, boat_motors_prefill=_boat_motor_form_values(submitted_form) if submitted_form is not None else boat_motors,
             sale_channels=_sales_channel_choices(db),
             client_contact_methods=CLIENT_CONTACT_METHODS,
             active_page="tuning", sub_page=tuning_sub_page,
@@ -13437,6 +13451,9 @@ def edit_tuning_order(order_id):
             budget_warning=session.pop("tuning_budget_warning", None),
         )
 
+    if request.method == 'GET':
+        return render_order_form()
+
     errors, data = _process_tuning_form(
         request.form,
         default_order_date=order["order_date"],
@@ -13450,45 +13467,7 @@ def edit_tuning_order(order_id):
         if own_error:
             errors = [own_error]
     if errors:
-        payments, paid_amount, remaining = _order_payment_totals(db, order_id, order["total"])
-        yookassa_payments = db.execute(
-            "SELECT * FROM tuning_yookassa_payments WHERE order_id = ? ORDER BY id DESC", (order_id,)
-        ).fetchall()
-        hull_sheets = db.execute(
-            "SELECT * FROM hull_diagnostic_sheets WHERE tuning_order_id = ? ORDER BY id", (order_id,)
-        ).fetchall()
-        available_hull_sheets = db.execute(
-            "SELECT * FROM hull_diagnostic_sheets WHERE tuning_order_id IS NULL ORDER BY boat_name"
-        ).fetchall()
-        return render_template(
-            "tuning_form.html", edit_order=order, errors=errors, form_values=request.form,
-            payment_terms=payment_terms, payment_terms_label=tuning_payment_terms.payment_terms_label(payment_terms),
-            pending_price_count=tuning_order_pending_price_count(db, order_id),
-            deadline_view=_tuning_order_deadline_view(
-                order["deadline_date"], order["completed_at"], order["status"]
-            ),
-            items_prefill=_tuning_work_form_prefill(request.form), boat_motors_prefill=_boat_motor_form_values(request.form),
-            sale_channels=_sales_channel_choices(db),
-            client_contact_methods=CLIENT_CONTACT_METHODS,
-            active_page="tuning", sub_page=tuning_sub_page,
-            today=dt.date.today().isoformat(),
-            payments=payments, paid_amount=paid_amount, remaining=remaining,
-            order_statuses=ORDER_STATUSES, work_statuses=WORK_STATUSES,
-            yookassa_payments=yookassa_payments, yookassa_configured=yookassa_configured(),
-            yookassa_error=None,
-            hull_sheets=hull_sheets, available_hull_sheets=available_hull_sheets,
-            boat_profile_id=boat_profile_id,
-            fleet_boat_index=fleet_boat_index,
-            motor_profile_id=motor_profile_id,
-            trailer_profile_id=trailer_profile_id,
-            boat_model_choices=_tuning_boat_model_choices(db),
-            motor_model_choices=_tuning_motor_model_choices(db),
-            trailer_model_choices=_tuning_equipment_model_choices(db, "trailer"),
-            tuning_client_choices=_tuning_client_choices(db),
-            modulkassa_configured=_modulkassa_configured(),
-            subcontract_partner=subcontract_partner,
-            work_subtotal=work_subtotal, goods_subtotal=goods_subtotal,
-        ), 400
+        return render_order_form(errors=errors, submitted_form=request.form), 400
 
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     client_id = _get_or_create_client(

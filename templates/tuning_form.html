@@ -458,12 +458,12 @@
       Закрытую цену назначает партнёр, открытую цену для клиента — администратор.
     </div>
     {% endif %}
-    {% if items_prefill %}
+    {% if items_for_status|default(items_prefill) %}
     <div class="table-scroll">
       <table class="records">
         <thead><tr><th>Работа</th><th>{{ 'Открытая цена, ₽' if edit_order.source == 'subcontract_request' else 'Цена, ₽' }}</th>{% if edit_order.source == 'subcontract_request' %}<th>Закрытая цена, ₽</th>{% endif %}<th>Статус</th><th>Задачи</th><th>Медиа</th></tr></thead>
         <tbody>
-          {% for item in items_prefill %}
+          {% for item in items_for_status|default(items_prefill) %}
           <tr id="tuning-item-row-{{ item.id }}" class="{{ 'row-removed' if item.status == 'removed' }}">
             <td>{{ item.work_name }}</td>
             <td class="amount{{ ' work-price-pending' if item.price_pending }}">
