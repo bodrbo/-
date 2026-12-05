@@ -664,9 +664,17 @@ def calendar_view(db, day, day_crew):
     for zone in day_zones(db, day_iso):
         earliest = min(earliest, (_minutes(zone["start_time"]) // 60) * 60)
         latest = max(latest, int(math.ceil(_minutes(zone["end_time"]) / 60.0)) * 60)
+    # The visible day ends exactly at the last rostered shift, including
+    # fractional hours (e.g. 18:30), rather than at the default 22:00.
+    if day_crew:
+        shifts = repository.list_day_crew_shifts(db, day_iso)
+        latest = max(_minutes(shifts.get(employee["id"], (None, None))[1] or DEFAULT_SHIFT_END)
+                     for employee in day_crew)
+        earliest = min(earliest, min(_minutes(shifts.get(employee["id"], (None, None))[0] or DEFAULT_SHIFT_START)
+                                     for employee in day_crew))
     earliest = max(0, earliest)
     latest = min(24 * 60, latest)
-    total_minutes = max(60, latest - earliest)
+    total_minutes = max(1, latest - earliest)
 
     participants = {}
     for task in raw_tasks:
@@ -727,6 +735,9 @@ def calendar_view(db, day, day_crew):
             "label": f"{minute // 60:02d}:00",
             "top_px": round((minute - earliest) * PX_PER_MINUTE, 2),
         })
+
+    if hour_marks and latest % 60:
+        hour_marks.append({"label": _label(latest), "top_px": round(total_minutes * PX_PER_MINUTE, 2)})
 
     # what each person has on this day: the norm-hours of their cards and
     # what those hours would earn (rate x hours; an administrator's tasks

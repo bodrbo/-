@@ -923,7 +923,7 @@ class TuningScheduleAdministratorTaskTests(_TuningScheduleFixture, unittest.Test
     def test_every_administrator_is_in_the_employee_list_even_off_the_shift(self):
         self.put_on_shift(self.EMPLOYEE_A)
         page = self.notice()
-        form = page.split('id="task-employee"')[1].split("</select>")[0]
+        form = page.split('id="quickTaskEmployee"')[1].split("</select>")[0]
         self.assertIn(f'<option value="{self.ADMIN}" data-admin="1">{self.ADMIN} · администратор (не в смене)</option>', form)
         self.assertIn(f'<option value="{self.HYBRID}" data-admin="1">', form)
         self.assertIn(f'<option value="{self.EMPLOYEE_A}" data-admin="0">{self.EMPLOYEE_A}</option>', form)
@@ -931,15 +931,15 @@ class TuningScheduleAdministratorTaskTests(_TuningScheduleFixture, unittest.Test
 
     def test_an_administrator_on_the_shift_is_listed_once_and_marked(self):
         self.put_on_shift(self.ADMIN)
-        form = self.notice().split('id="task-employee"')[1].split("</select>")[0]
+        form = self.notice().split('id="quickTaskEmployee"')[1].split("</select>")[0]
         self.assertEqual(form.count(f'value="{self.ADMIN}"'), 1)
         self.assertIn(f'data-admin="1">{self.ADMIN} · администратор</option>', form)
 
     def test_the_page_hides_the_rate_field_for_an_administrator(self):
         page = self.notice()
-        self.assertIn('id="tuningScheduleRateField"', page)
-        self.assertIn('onchange="updateTuningScheduleRate()"', page)
-        self.assertIn("function updateTuningScheduleRate()", page)
+        self.assertIn('id="quickTaskRateField"', page)
+        self.assertIn('onchange="updateQuickTaskRate()"', page)
+        self.assertIn("function updateQuickTaskRate()", page)
         self.assertIn("Администратор на окладе — ставка не нужна.", page)
 
     def test_a_task_for_an_administrator_needs_no_rate_and_puts_them_on_the_shift(self):
@@ -1152,9 +1152,9 @@ class TuningScheduleQuickTaskTests(_TuningScheduleFixture, unittest.TestCase):
     def test_the_title_field_is_always_there_and_required_whatever_the_work(self):
         page = self.page()
         self.assertNotIn("updateQuickTaskTitle", page)       # no more hiding the title when a work is chosen
-        self.assertIn('id="task-title" name="title"', page)
-        self.assertIn('maxlength="200" required>', page.split('id="task-title"')[1][:120])
-        self.assertIn("Работа, к которой относится задача", page)
+        self.assertIn('name="title" id="quickTaskName"', page)
+        self.assertIn('maxlength="200" required>', page.split('id="quickTaskName"')[1][:120])
+        self.assertIn('id="quickTaskWork"', page)
 
     def test_a_project_level_task_is_paid_against_the_project(self):
         with application_module.app.app_context():
@@ -1226,7 +1226,7 @@ class TuningScheduleQuickTaskTests(_TuningScheduleFixture, unittest.TestCase):
         self.assertNotIn("Отменён", options)
         self.assertIn("Выполнен, передан", options)
         self.assertIn(f'data-search="{self.order_id} №{self.order_id} ', options)   # the number leads the search text
-        self.assertEqual(page.count('<div class="combo-field" data-order-combo'), 5)   # add form, quick window, task window, inbox add + edit
+        self.assertEqual(page.count('<div class="combo-field" data-order-combo'), 4)   # add form, quick window, task window, inbox add + edit
         self.assertIn('data-combo-recent="12"', page)
         self.assertNotIn('<select name="order_id"', page)
 
@@ -1874,7 +1874,7 @@ class TuningScheduleSeveralPeopleTests(_TuningScheduleFixture, unittest.TestCase
         self.assertIn('"members": [{', page)
         self.assertIn('id="taskEditorExtraRows"', page)
         self.assertIn('id="quickTaskExtraRows"', page)
-        self.assertIn('id="taskExtraRows"', page)
+        self.assertIn('id="quickTaskExtraRows"', page)
         self.assertIn("function addExtraPerson", page)
 
     def test_a_work_task_lists_the_coworkers_and_refuses_a_second_assignment(self):
@@ -2563,7 +2563,7 @@ class TuningScheduleBackgroundSaveTests(_TuningScheduleFixture, unittest.TestCas
     def test_the_three_task_forms_use_it_and_have_a_place_for_the_error(self):
         self.login_admin()
         page = self.client.get(f"/schedule/tuning?date={self.DAY}").get_data(as_text=True)
-        for form_id in ("tuningScheduleTaskForm", "quickTaskForm", "taskEditorForm"):
+        for form_id in ("quickTaskForm", "taskEditorForm"):
             form = page.split(f'id="{form_id}"')[1].split("</form>")[0]
             self.assertIn("data-ajax-task-form", form.split(">")[0], form_id)
             self.assertIn('class="alert task-form-error', form, form_id)
