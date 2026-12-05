@@ -13154,3 +13154,11 @@ button.partner-open-price-save svg {
 .tuning-calendar-zone { overflow: visible; z-index: auto; }
 .tuning-calendar-zone span { position: relative; z-index: 3; min-height: 24px; box-sizing: border-box; }
 .tuning-drag-preview { translate: none !important; }
+/* Winter parking contract: private order document form. */
+.winter-contract-page{max-width:1060px;margin:32px auto;padding:24px;}
+.winter-contract-section{padding:20px;margin:20px 0;}
+.winter-contract-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;}
+.winter-contract-grid label{display:block;margin-bottom:6px;}
+.winter-contract-grid input,.winter-contract-grid textarea{width:100%;box-sizing:border-box;}
+.winter-contract-grid small{display:block;margin-top:5px;}
+@media(max-width:600px){.winter-contract-page{padding:16px;margin:12px auto;}.winter-contract-grid{grid-template-columns:1fr;}}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Договор зимней стоянки — заказ №{{ order.id }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% include '_admin_main_nav.html' %}
+<main class="winter-contract-page">
+  <a href="{{ url_for('edit_tuning_order', order_id=order.id) }}#documents">← Документы заказа №{{ order.id }}</a>
+  <h1>Договор зимней стоянки лодки</h1>
+  <p>Договор и акт размещения для лодки текущего заказа. Проверьте подставленные сведения. Если у лодки нет названия, номера или двигателя, укажите это текстом.</p>
+  {% if errors %}<div class="alert" role="alert"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+  {% for warning in warnings %}<p class="alert" role="status">{{ warning }}</p>{% endfor %}
+  {% if notice %}<p class="alert alert-success" role="status">Договор сохранён. PDF готов к скачиванию.</p>{% endif %}
+  {% if has_document %}<p><a class="btn" href="{{ url_for('tuning_winter_parking_pdf', order_id=order.id) }}">Скачать PDF договора и акта</a></p>{% endif %}
+  <details class="panel" style="padding:16px"><summary>Исполнитель и адрес стоянки</summary>
+    <p>ООО «Бодрый Боцман», ИНН 7843019417, КПП 784301001, ОГРН 1217800157101.<br>Генеральный директор — Жмаев Даниил Евгеньевич.</p>
+    <p>Место стоянки: {{ location }}.</p><p class="hint">Реквизиты исполнителя зафиксированы в шаблоне.</p>
+  </details>
+  <form method="post" autocomplete="off">
+  {% for title, fields in groups %}
+    <section class="panel winter-contract-section"><h2>{{ title }}</h2><div class="winter-contract-grid">
+    {% for key, label, kind, required in fields %}
+      <div><label for="winter-{{ key }}">{{ label }}{% if required %} <span aria-hidden="true">*</span>{% endif %}</label>
+      {% if key in ['customer_address','passport_issued_by','engine','condition','defects','payment','cover'] %}
+        <textarea id="winter-{{ key }}" name="{{ key }}" rows="2" maxlength="{{ 2000 if key in ['condition','defects','payment'] else 1000 }}" {% if required %}required{% endif %}>{{ values.get(key, '') }}</textarea>
+      {% else %}
+        <input id="winter-{{ key }}" type="{{ kind }}" name="{{ key }}" value="{{ values.get(key, '') }}" maxlength="1000" {% if required %}required{% endif %} {% if key in ['length','width','amount'] %}inputmode="decimal"{% endif %}>
+      {% endif %}
+      {% if sources.get(key) %}<small class="hint">{{ sources[key] }}</small>{% elif required and not values.get(key) %}<small class="hint">Нет данных — заполните вручную</small>{% endif %}
+      </div>
+    {% endfor %}</div></section>
+  {% endfor %}
+  <button type="submit" class="btn">Сохранить и сформировать PDF</button>
+  </form>
+</main>
+<script src="{{ url_for('static', filename='loader.js') }}"></script>
+</body></html>

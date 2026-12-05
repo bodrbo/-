@@ -92,6 +92,8 @@ def problem(db, order, target, profile_id_for):
     """Why the order cannot be moved to `target` (a sentence), or None. Works
     are no obstacle — see `works_count`."""
     label = f"Заказ №{order['id']}"
+    if _count(db, "SELECT COUNT(*) FROM tuning_winter_parking_contracts WHERE order_id = ?", order["id"]):
+        return f"{label}: к заказу есть договор зимней стоянки — перенести заказ с потерей документа нельзя."
     if _count(db, "SELECT COUNT(*) FROM partner_commissions WHERE order_id = ?", order["id"]):
         return f"{label}: по заказу начислена комиссия партнёра — перенести его нельзя."
     if _count(db, "SELECT COUNT(*) FROM tuning_yookassa_payments WHERE order_id = ?", order["id"]):

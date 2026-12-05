@@ -340,6 +340,12 @@
     {% endif %}
 
     {% set ship_tickets = ship_tickets|default([]) %}
+    {% if edit_order.equipment_type == 'boat' and winter_contract_exists %}
+    <div class="doc-item">
+      <a class="doc-link" href="{{ url_for('tuning_winter_parking_contract', order_id=edit_order.id) }}">Договор зимней стоянки — посмотреть и изменить</a>
+      <a class="btn-secondary" href="{{ url_for('tuning_winter_parking_pdf', order_id=edit_order.id) }}">Скачать PDF</a>
+    </div>
+    {% endif %}
     {% if (edit_order.equipment_type == 'boat' and hull_sheets) or ship_tickets %}
     <div class="doc-list">
       {% if edit_order.equipment_type == 'boat' %}
@@ -388,7 +394,7 @@
       </div>
       {% endfor %}
     </div>
-    {% elif edit_order.equipment_type == 'boat' %}
+    {% elif edit_order.equipment_type == 'boat' and not winter_contract_exists %}
     <p class="hint" style="margin-top:0;">К заказу пока не привязано ни одного документа.</p>
     {% endif %}
 
@@ -396,6 +402,7 @@
       <summary class="btn-add">Добавить документ</summary>
       <div class="doc-type-list">
         {% if edit_order.equipment_type == 'boat' %}
+        <a href="{{ url_for('tuning_winter_parking_contract', order_id=edit_order.id) }}" class="doc-type-link">Договор зимней стоянки лодки</a>
         <details class="doc-type">
           <summary>Диагностический лист корпуса</summary>
           <div class="doc-type-body">

@@ -347,7 +347,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-04-variant-work-names"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-05-winter-parking"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -3131,6 +3131,10 @@ def init_db(db_path=None, include_bootstrap_data=True):
         "CREATE INDEX IF NOT EXISTS idx_tuning_order_ship_tickets_order "
         "ON tuning_order_ship_tickets (order_id)"
     )
+    conn.execute("""CREATE TABLE IF NOT EXISTS tuning_winter_parking_contracts (
+        order_id INTEGER PRIMARY KEY, data_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS hull_diagnostic_defects (
@@ -12508,6 +12512,81 @@ def unlink_hull_sheet(order_id, sheet_id):
     return redirect(url_for("edit_tuning_order", order_id=order_id))
 
 
+@app.route("/tuning/<int:order_id>/winter-parking", methods=["GET", "POST"])
+@admin_login_required
+def tuning_winter_parking_contract(order_id):
+    from modules import tuning_winter_parking as winter
+    db = get_db()
+    order = db.execute("SELECT * FROM tuning_orders WHERE id = ?", (order_id,)).fetchone()
+    if order is None:
+        abort(404)
+    if order['equipment_type'] != 'boat':
+        abort(404)
+    saved = db.execute("SELECT data_json FROM tuning_winter_parking_contracts WHERE order_id = ?", (order_id,)).fetchone()
+    sources, warnings, errors = {}, [], []
+    if saved:
+        values = json.loads(saved['data_json'])
+    else:
+        profile = _tuning_catalog_db().execute(
+            "SELECT * FROM tuning_boat_profiles WHERE model_key = ? AND equipment_type = 'boat'",
+            (_tuning_equipment_profile_key('boat', order['boat_model']),),
+        ).fetchone()
+        client = db.execute("SELECT * FROM clients WHERE id = ?", (order['client_id'],)).fetchone() if order['client_id'] else None
+        motors = db.execute("SELECT * FROM tuning_order_motors WHERE order_id = ? ORDER BY id", (order_id,)).fetchall()
+        tickets = db.execute("SELECT * FROM tuning_order_ship_tickets WHERE order_id = ? ORDER BY id DESC", (order_id,)).fetchall()
+        values, sources, warnings = winter.prefill(order, profile, client, motors, tickets,
+                                                  os.path.join(app.static_folder, 'tuning_ship_tickets'))
+    if request.method == 'POST':
+        values, errors = winter.validate(request.form)
+        if not errors:
+            # Generate before committing: unavailable PDF dependencies must not
+            # leave a supposedly completed document behind.
+            try:
+                winter.build_pdf(values, _register_act_fonts, COMPANY_REQUISITES, _rubles_to_words)
+            except ImportError:
+                errors.append('Формирование PDF недоступно. Установите зависимости проекта и повторите попытку.')
+            except Exception:
+                app.logger.exception('Не удалось сформировать договор зимней стоянки заказа %s', order_id)
+                errors.append('Не удалось сформировать PDF. Проверьте данные и повторите попытку.')
+            if not errors:
+                db.execute("INSERT INTO tuning_winter_parking_contracts (order_id, data_json, updated_at) VALUES (?, ?, ?) "
+                           "ON CONFLICT(order_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at",
+                           (order_id, json.dumps(values, ensure_ascii=False), dt.datetime.now().isoformat(timespec='seconds')))
+                db.commit()
+                return redirect(url_for('tuning_winter_parking_contract', order_id=order_id, saved=1))
+    response = app.make_response((render_template('tuning_winter_parking.html', order=order, values=values,
+        groups=winter.GROUPS, sources=sources, warnings=warnings, errors=errors,
+        has_document=bool(saved), notice=bool(request.args.get('saved')), location=winter.LOCATION,
+        active_page='tuning', sub_page='orders'), 400 if errors else 200))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.route("/tuning/<int:order_id>/winter-parking.pdf")
+@admin_login_required
+def tuning_winter_parking_pdf(order_id):
+    from modules import tuning_winter_parking as winter
+    db = get_db()
+    row = db.execute("SELECT c.data_json FROM tuning_winter_parking_contracts c JOIN tuning_orders o ON o.id=c.order_id "
+                     "WHERE c.order_id=? AND o.equipment_type='boat'", (order_id,)).fetchone()
+    if row is None:
+        abort(404)
+    values, errors = winter.validate(json.loads(row['data_json']))
+    if errors:
+        return redirect(url_for('tuning_winter_parking_contract', order_id=order_id))
+    try:
+        pdf = winter.build_pdf(values, _register_act_fonts, COMPANY_REQUISITES, _rubles_to_words)
+    except ImportError:
+        return 'Формирование PDF временно недоступно: установите зависимости проекта.', 503
+    except Exception:
+        app.logger.exception('Не удалось открыть договор зимней стоянки заказа %s', order_id)
+        return 'Не удалось сформировать PDF.', 500
+    response = app.response_class(pdf, mimetype='application/pdf')
+    response.headers['Content-Disposition'] = f'attachment; filename="Winter-parking-{order_id}.pdf"'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @app.route("/tuning/edit/<int:order_id>/ship-ticket", methods=["POST"])
 @admin_login_required
 def upload_tuning_ship_ticket(order_id):
@@ -13415,6 +13494,7 @@ def edit_tuning_order(order_id):
             yookassa_notice=session.pop("yookassa_notice", None),
             hull_sheets=hull_sheets, available_hull_sheets=available_hull_sheets,
             ship_tickets=ship_tickets,
+            winter_contract_exists=db.execute("SELECT 1 FROM tuning_winter_parking_contracts WHERE order_id = ?", (order_id,)).fetchone() is not None,
             document_error=session.pop("tuning_document_error", None),
             document_notice=session.pop("tuning_document_notice", None),
             work_photos_by_item=work_photos_by_item,
@@ -13582,6 +13662,7 @@ def _delete_tuning_order_records(db, order_ids):
         except OSError:
             pass
     db.executemany("DELETE FROM tuning_order_ship_tickets WHERE order_id = ?", parameters)
+    db.executemany("DELETE FROM tuning_winter_parking_contracts WHERE order_id = ?", parameters)
     for table_name in (
         "tuning_order_items",
         "tuning_payments",
