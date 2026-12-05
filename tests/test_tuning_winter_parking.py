@@ -61,6 +61,47 @@ class WinterContractTests(TuningShipTicketTests):
         self.assertIn('Окончание стоянки', result.get_data(as_text=True))
         self.assertEqual(self.client.get(url+'.pdf').status_code, 404)
 
+    def test_create_and_update_work_without_modern_sqlite_upsert(self):
+        class LegacyDatabase:
+            def __init__(self, connection): self.connection = connection
+            def __getattr__(self, name): return getattr(self.connection, name)
+            def execute(self, sql, *args):
+                if 'ON CONFLICT' in sql.upper() and 'DO UPDATE' in sql.upper():
+                    import sqlite3
+                    raise sqlite3.OperationalError('near "ON": syntax error')
+                return self.connection.execute(sql, *args)
+        values = complete_data()
+        url = f'/tuning/{self.order_id}/winter-parking'
+        with application.app.app_context():
+            db = application.get_db()
+            with patch.object(application, 'get_db', return_value=LegacyDatabase(db)):
+                self.assertEqual(self.client.post(url, data=values).status_code, 302)
+                values['amount'] = '125000.25'
+                self.assertEqual(self.client.post(url, data=values).status_code, 302)
+            rows = db.execute('SELECT data_json FROM tuning_winter_parking_contracts WHERE order_id=?', (self.order_id,)).fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(json.loads(rows[0]['data_json'])['amount'], '125000.25')
+        self.assertEqual(self.client.get(url+'.pdf').status_code, 200)
+
+    def test_database_failure_keeps_entered_values_and_rolls_back(self):
+        class FailingDatabase:
+            def __init__(self, connection): self.connection = connection
+            def __getattr__(self, name): return getattr(self.connection, name)
+            def execute(self, sql, *args):
+                if sql.startswith('UPDATE tuning_winter_parking_contracts'):
+                    import sqlite3
+                    raise sqlite3.OperationalError('test write failure')
+                return self.connection.execute(sql, *args)
+        with application.app.app_context():
+            db = application.get_db()
+            with patch.object(application, 'get_db', return_value=FailingDatabase(db)):
+                with self.assertLogs(application.app.logger, level='ERROR'):
+                    response = self.client.post(f'/tuning/{self.order_id}/winter-parking', data=complete_data())
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('Тестов Тест Тестович', response.get_data(as_text=True))
+            self.assertIn('Не удалось сохранить договор', response.get_data(as_text=True))
+            self.assertIsNone(db.execute('SELECT 1 FROM tuning_winter_parking_contracts WHERE order_id=?', (self.order_id,)).fetchone())
+
     def test_auth_order_scope_and_motor_guard(self):
         url = f'/tuning/{self.order_id}/winter-parking'
         self.assertEqual(application.app.test_client().get(url).status_code, 302)

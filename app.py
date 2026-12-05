@@ -12549,11 +12549,23 @@ def tuning_winter_parking_contract(order_id):
                 app.logger.exception('Не удалось сформировать договор зимней стоянки заказа %s', order_id)
                 errors.append('Не удалось сформировать PDF. Проверьте данные и повторите попытку.')
             if not errors:
-                db.execute("INSERT INTO tuning_winter_parking_contracts (order_id, data_json, updated_at) VALUES (?, ?, ?) "
-                           "ON CONFLICT(order_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at",
-                           (order_id, json.dumps(values, ensure_ascii=False), dt.datetime.now().isoformat(timespec='seconds')))
-                db.commit()
-                return redirect(url_for('tuning_winter_parking_contract', order_id=order_id, saved=1))
+                # The production host may use SQLite < 3.24. Keep both
+                # statements in one transaction without modern UPSERT syntax.
+                payload = json.dumps(values, ensure_ascii=False)
+                updated_at = dt.datetime.now().isoformat(timespec='seconds')
+                try:
+                    db.execute("INSERT OR IGNORE INTO tuning_winter_parking_contracts "
+                               "(order_id, data_json, updated_at) VALUES (?, ?, ?)",
+                               (order_id, payload, updated_at))
+                    db.execute("UPDATE tuning_winter_parking_contracts SET data_json=?, updated_at=? WHERE order_id=?",
+                               (payload, updated_at, order_id))
+                    db.commit()
+                except sqlite3.Error:
+                    db.rollback()
+                    app.logger.exception('Не удалось сохранить договор зимней стоянки заказа %s', order_id)
+                    errors.append('Не удалось сохранить договор. Введённые данные сохранены в форме; повторите попытку.')
+                else:
+                    return redirect(url_for('tuning_winter_parking_contract', order_id=order_id, saved=1))
     response = app.make_response((render_template('tuning_winter_parking.html', order=order, values=values,
         groups=winter.GROUPS, sources=sources, warnings=warnings, errors=errors,
         has_document=bool(saved), notice=bool(request.args.get('saved')), location=winter.LOCATION,
