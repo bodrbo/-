@@ -12486,12 +12486,13 @@ button.partner-open-price-save svg {
 /* The tuning schedule uses the whole work area: no 1080px column, and the
    calendar grows to the height of the screen instead of 70vh. */
 .tuning-schedule-wide { max-width: none; padding-right: 16px; padding-left: 16px; }
-.tuning-schedule-wide .tuning-calendar-board-scroll { max-height: max(480px, calc(100vh - 150px)); }
+
 /* No cards inside cards: the day controls and the calendar sit straight on the page. */
 .tuning-schedule-wide { padding: 10px 12px 24px; }
 .tuning-flat { margin-bottom: 14px; }
 .tuning-flat .tuning-calendar-heading { margin-bottom: 10px; }
-.tuning-schedule-wide .tuning-calendar-board-scroll { max-height: max(480px, calc(100vh - 170px)); }
+/* Let the entire working day expand the page; keep only horizontal scrolling. */
+.tuning-schedule-wide .tuning-calendar-board-scroll { max-height: none; overflow-x: auto; overflow-y: hidden; overscroll-behavior: auto; scrollbar-gutter: auto; }
 .tuning-calendar-column { cursor: cell; }
 .tuning-calendar-card { cursor: grab; }
 /* A wide two-column window instead of a narrow one with its own scrollbar:

@@ -404,7 +404,7 @@ class TuningScheduleAssignmentTests(_TuningScheduleFixture, unittest.TestCase):
         import pathlib
         css = (pathlib.Path(application_module.__file__).parent / "static" / "style.css").read_text(encoding="utf-8")
         self.assertIn(".tuning-schedule-wide { max-width: none;", css)
-        self.assertIn(".tuning-schedule-wide .tuning-calendar-board-scroll { max-height: max(480px, calc(100vh - 150px)); }", css)
+        self.assertIn(".tuning-schedule-wide .tuning-calendar-board-scroll { max-height: none; overflow-x: auto; overflow-y: hidden; overscroll-behavior: auto; scrollbar-gutter: auto; }", css)
 
     def test_the_who_is_on_shift_panel_is_gone_and_the_roster_button_replaces_it(self):
         self.put_on_shift(self.EMPLOYEE_A, "10:00", "19:00")
