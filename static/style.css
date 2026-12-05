@@ -13147,3 +13147,9 @@ button.partner-open-price-save svg {
 #zoneCategoryForm { display:grid; gap:10px; margin-top:16px; }
 #zoneCategoryForm label { display:grid; gap:5px; }
 #zoneRemove[hidden], #categoryReset[hidden] { display:none; }
+
+/* A visual buffer below zone headings; calendar timestamps remain exact. */
+.tuning-calendar-card[data-editor] { translate: 0 var(--zone-header-buffer, 0px); height: calc(var(--task-raw-height) - var(--zone-header-buffer, 0px)) !important; min-height: 18px; }
+.tuning-calendar-zone { overflow: visible; z-index: auto; }
+.tuning-calendar-zone span { position: relative; z-index: 3; min-height: 24px; box-sizing: border-box; }
+.tuning-drag-preview { translate: none !important; }

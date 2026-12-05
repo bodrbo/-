@@ -2,6 +2,31 @@
   'use strict';
   var config = window.TUNING_ZONES, current = null, editingCategory = null, saving = false;
   var modal = document.getElementById('zoneModal'), categoriesModal = document.getElementById('zoneCategoriesModal');
+  // Reserve the header strip visually, while keeping task timestamps unchanged.
+  function reserveZoneHeaders() {
+    document.querySelectorAll('.tuning-calendar-card[data-editor]').forEach(function(card) {
+      var column=card.closest('.tuning-calendar-column');
+      if(!column) return;
+      var start=Number(card.dataset.startMinutes), duration=Number(card.dataset.durationMinutes);
+      var offset=0;
+      config.zones.forEach(function(zone) {
+        if(zone.employee_id!==Number(column.dataset.employeeId)) return;
+        var parts=zone.start_time.split(':'), zoneStart=Number(parts[0])*60+Number(parts[1]);
+        var delta=(start-zoneStart)*TUNING_PX;
+        if(delta>=0 && delta<28) offset=Math.max(offset,28-delta);
+      });
+      var rawHeight=parseFloat(card.style.height) || duration*TUNING_PX;
+      // A very short task keeps a usable click target; the heading stays above it.
+      offset=Math.min(offset,Math.max(0,rawHeight-18));
+      var value=offset+'px', height=rawHeight+'px';
+      if(card.style.getPropertyValue('--zone-header-buffer')!==value) card.style.setProperty('--zone-header-buffer',value);
+      if(card.style.getPropertyValue('--task-raw-height')!==height) card.style.setProperty('--task-raw-height',height);
+    });
+  }
+  reserveZoneHeaders();
+  var columns=document.querySelector('.tuning-calendar-columns');
+  if(columns) new MutationObserver(reserveZoneHeaders).observe(columns,{subtree:true,childList:true,attributes:true,attributeFilter:['style','data-start-minutes','data-duration-minutes']});
+
   function error(id, text) { var el=document.getElementById(id); el.textContent=text || ''; el.hidden=!text; }
   async function post(url, data) {
     var response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data || {})});
