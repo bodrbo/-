@@ -547,6 +547,7 @@ def remove_day_crew_member(db, day, employee_id):
     removed = repository.remove_day_crew_member(db, day.isoformat(), employee_id)
     if not removed:
         return False, "Сотрудник уже отсутствует в расписании на эту дату."
+    db.execute("DELETE FROM tuning_schedule_zones WHERE work_date=? AND employee_id=?", (day.isoformat(), employee_id))
     repository.delete_employee_day_breaks(db, day.isoformat(), employee_id)  # a day off needs no shift
     db.commit()
     return True, f"{employee_name} убран из расписания."
@@ -659,6 +660,10 @@ def calendar_view(db, day, day_crew):
         task["_end_minutes"] = end_minutes
         earliest = min(earliest, (start_minutes // 60) * 60)
         latest = max(latest, int(math.ceil(end_minutes / 60.0)) * 60)
+    from .zones import day_zones
+    for zone in day_zones(db, day_iso):
+        earliest = min(earliest, (_minutes(zone["start_time"]) // 60) * 60)
+        latest = max(latest, int(math.ceil(_minutes(zone["end_time"]) / 60.0)) * 60)
     earliest = max(0, earliest)
     latest = min(24 * 60, latest)
     total_minutes = max(60, latest - earliest)

@@ -8,7 +8,7 @@ import datetime as dt
 
 from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
 
-from . import repository, services
+from . import repository, services, zones
 
 
 def create_tuning_schedule_blueprint(
@@ -85,6 +85,8 @@ def create_tuning_schedule_blueprint(
             today=dt.date.today().isoformat(),
             linkable_orders=linkable_orders,
             backlog=services.backlog_view(db, linkable_orders),
+            zone_categories=zones.categories(db),
+            day_zones=zones.day_zones(db, day.isoformat()),
             order_status_labels=order_status_labels or {},
             reminder_recipients=reminder_recipients(db) if reminder_recipients else [],
             editor_employees=[
@@ -375,4 +377,5 @@ def create_tuning_schedule_blueprint(
         set_notice(message, success)
         return redirect_to_day(day)
 
+    zones.register_routes(blueprint, get_db, manage_required)
     return blueprint

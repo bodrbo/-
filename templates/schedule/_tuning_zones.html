@@ -1,0 +1,28 @@
+<div class="schedule-modal" id="zoneModal" hidden>
+  <div class="schedule-modal-backdrop" data-zone-close></div>
+  <section class="schedule-modal-card slot-choice-card" role="dialog" aria-modal="true" aria-labelledby="zoneModalTitle">
+    <header class="schedule-modal-header"><div><span id="zoneEmployeeLabel"></span><h2 id="zoneModalTitle">Зона рабочего дня</h2></div><button type="button" class="schedule-modal-close" data-zone-close aria-label="Закрыть">×</button></header>
+    <form id="zoneForm" class="quick-task-body zone-form">
+      <p class="alert quick-task-wide" id="zoneError" role="alert" hidden></p>
+      <label class="quick-task-field quick-task-wide">Категория<select id="zoneCategory" required></select></label>
+      <div class="quick-task-row quick-task-wide"><label class="quick-task-field">Начало<input type="time" id="zoneStart" required></label><label class="quick-task-field">Окончание<input type="time" id="zoneEnd" required></label></div>
+      <p class="hint quick-task-wide">Направление работы на это время. Задачи можно размещать поверх зоны.</p>
+      <div class="quick-task-actions quick-task-wide"><button type="submit">Сохранить</button><button type="button" class="btn-secondary" id="zoneRemove" hidden>Удалить зону</button></div>
+      <button type="button" class="btn-secondary quick-task-wide" id="zoneManageCategories">Категории зон</button>
+    </form>
+  </section>
+</div>
+<div class="schedule-modal" id="zoneCategoriesModal" hidden>
+  <div class="schedule-modal-backdrop" data-categories-close></div>
+  <section class="schedule-modal-card slot-choice-card" role="dialog" aria-modal="true" aria-labelledby="zoneCategoriesTitle">
+    <header class="schedule-modal-header"><h2 id="zoneCategoriesTitle">Категории зон</h2><button type="button" class="schedule-modal-close" data-categories-close aria-label="Закрыть">×</button></header>
+    <div class="zone-categories-body"><p class="alert" id="categoryError" role="alert" hidden></p><div id="zoneCategoriesList"></div>
+      <form id="zoneCategoryForm"><label>Название<input id="zoneCategoryName" maxlength="80" required placeholder="Например: маркетинг"></label><label>Цвет<input id="zoneCategoryColor" type="color" value="#4596bb"></label><button type="submit">Добавить категорию</button><button type="button" class="btn-secondary" id="categoryReset" hidden>Отмена</button></form>
+      <p class="hint">Изменение названия и цвета применяется ко всем зонам этой категории. Удалённая категория сохраняется в ранее назначенных зонах.</p>
+    </div>
+  </section>
+</div>
+<script>
+window.TUNING_ZONES = {categories: {{ zone_categories|tojson }}, zones: {{ day_zones|tojson }}, day: {{ day.isoformat()|tojson }}, base: {{ url_for('tuning_schedule.create_zone')|tojson }}};
+</script>
+<script src="{{ url_for('static', filename='tuning-zones.js') }}" defer></script>

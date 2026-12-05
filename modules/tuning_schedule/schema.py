@@ -138,3 +138,6 @@ def init_schema(conn):
     backlog_columns = {row[1] for row in conn.execute("PRAGMA table_info(tuning_schedule_backlog)")}
     if "status" not in backlog_columns:
         conn.execute("ALTER TABLE tuning_schedule_backlog ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
+
+    from .zones import init_schema as init_zones_schema
+    init_zones_schema(conn)

@@ -146,6 +146,15 @@
               {% for mark in hour_marks %}
               <span class="tuning-calendar-hour-line" style="top: {{ mark.top_px }}px;"></span>
               {% endfor %}
+              {% for zone in day_zones if zone.employee_id == employee.id %}
+              {% set start = zone.start_time[:2]|int * 60 + zone.start_time[3:]|int %}
+              {% set end = zone.end_time[:2]|int * 60 + zone.end_time[3:]|int %}
+              {% if end > grid_start_minutes and start < grid_start_minutes + grid_minutes %}
+              {% set visible_start = [start, grid_start_minutes]|max %}
+              {% set visible_end = [end, grid_start_minutes + grid_minutes]|min %}
+              <div class="tuning-calendar-zone" data-zone-id="{{ zone.id }}" style="top: {{ (visible_start-grid_start_minutes)*px_per_minute }}px; height: {{ (visible_end-visible_start)*px_per_minute }}px; --zone-color: {{ zone.color }};" title="{{ zone.name }} · {{ zone.start_time }}–{{ zone.end_time }} · правый клик для изменения"><span>{{ zone.name }} · {{ zone.start_time }}–{{ zone.end_time }}</span></div>
+              {% endif %}
+              {% endfor %}
               {% for brk in breaks_by_employee.get(employee.name, []) %}
               <div class="tuning-calendar-break{{ ' is-dayoff' if brk.kind == 'dayoff' }}"
                    style="top: {{ brk.top_px }}px; height: {{ brk.height_px }}px;"
@@ -553,6 +562,8 @@
       <p class="hint">Перетащите задачу на календарь — на строку сотрудника и время, откроется окно задачи на {{ day_label }}. Для другого дня сначала перейдите на нужную дату.</p>
     </div>
 </aside>
+
+{% include 'schedule/_tuning_zones.html' %}
 
 <div class="schedule-modal" id="slotChoiceModal" hidden>
   <div class="schedule-modal-backdrop" data-slot-close></div>

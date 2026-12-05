@@ -13136,3 +13136,14 @@ button.partner-open-price-save svg {
 .hull-point-number {pointer-events:none;}
 .hull-canvas-mirror .hull-point.active {transform:none;}
 .hull-defect-number {font-weight:700;white-space:nowrap;}
+
+/* Planning areas sit behind tasks and breaks without changing time geometry. */
+.tuning-calendar-zone { position: absolute; inset-inline: 0; z-index: 0; overflow: hidden; background: color-mix(in srgb, var(--zone-color) 12%, transparent); border-top: 1px solid color-mix(in srgb, var(--zone-color) 55%, transparent); border-left: 3px solid var(--zone-color); }
+.tuning-calendar-zone span { display:block; padding: 3px 6px; font-size:11px; font-weight:600; color:var(--ink); background:color-mix(in srgb, var(--zone-color) 16%, var(--paper)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.zone-categories-body { padding:18px; overflow-y:auto; }
+.zone-category-row { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.zone-category-row span { flex:1; padding-left:6px; overflow-wrap:anywhere; }
+.zone-category-row button { padding:5px 8px; min-height:32px; font-size:12px; }
+#zoneCategoryForm { display:grid; gap:10px; margin-top:16px; }
+#zoneCategoryForm label { display:grid; gap:5px; }
+#zoneRemove[hidden], #categoryReset[hidden] { display:none; }
