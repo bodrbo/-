@@ -954,7 +954,8 @@ def get_work_item_photos(db, item_id, client_token=None):
             url_for("client_work_photo", token=client_token, photo_id=r["id"]) if client_token
             else url_for("admin_work_photo", photo_id=r["id"])),
          "comment": r["comment"], "client_visible": bool(r["client_visible"]),
-         "visibility_url": url_for("set_work_photo_visibility", photo_id=r["id"])}
+         "visibility_url": url_for("set_work_photo_visibility", photo_id=r["id"]),
+         "delete_url": url_for("delete_work_photo", photo_id=r["id"]) if not client_token else None}
         for r in rows
     ]
 
@@ -15325,6 +15326,24 @@ def client_work_photo(token, photo_id):
     if photo is None:
         abort(404)
     return _work_photo_response(photo)
+
+
+@app.route("/tuning/work-photos/<int:photo_id>/delete", methods=["POST"])
+@admin_login_required
+def delete_work_photo(photo_id):
+    db = get_db()
+    photo = db.execute("SELECT filename FROM work_item_photos WHERE id = ?", (photo_id,)).fetchone()
+    if photo is None:
+        abort(404)
+    db.execute("DELETE FROM work_item_photos WHERE id = ?", (photo_id,))
+    db.commit()
+    try:
+        os.remove(os.path.join(_work_photo_directory(), os.path.basename(photo['filename'])))
+    except FileNotFoundError:
+        pass
+    except OSError:
+        app.logger.warning('Не удалось удалить файл фото работы %s', photo_id)
+    return jsonify(ok=True)
 
 
 @app.route("/tuning/work-photos/<int:photo_id>/visibility", methods=["POST"])

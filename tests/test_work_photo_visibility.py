@@ -46,3 +46,22 @@ class WorkPhotoVisibilityTests(_GoodsFixture, unittest.TestCase):
                 db.execute('UPDATE tuning_orders SET client_id = NULL WHERE id = ?', (self.order_id,))
                 db.execute('DELETE FROM clients WHERE id = ?', (cid,))
                 db.commit()
+
+    def test_staff_can_delete_photo_and_anonymous_cannot(self):
+        with m.app.app_context():
+            db = m.get_db()
+            item = db.execute("INSERT INTO tuning_order_items (order_id, work_name, cost_price, multiplier, price, status) VALUES (?, 'Photo work', 0, 1, 0, 'approved')", (self.order_id,)).lastrowid
+            db.commit()
+        with tempfile.TemporaryDirectory() as folder, patch.object(m, '_work_photo_directory', return_value=folder):
+            self.client.post(f'/tuning/{self.order_id}/item/{item}/photo', data={'photo': (io.BytesIO(b'photo-data'), 'test.jpg')})
+            with m.app.app_context():
+                photo = dict(m.get_db().execute('SELECT * FROM work_item_photos WHERE item_id=?', (item,)).fetchone())
+            endpoint = f"/tuning/work-photos/{photo['id']}/delete"
+            self.assertEqual(m.app.test_client().post(endpoint).status_code, 302)
+            self.assertEqual(self.client.get(endpoint).status_code, 405)
+            self.assertEqual(self.client.post(endpoint).status_code, 200)
+            self.assertFalse(os.path.exists(os.path.join(folder, photo['filename'])))
+            self.assertEqual(self.client.get(f"/tuning/work-photos/{photo['id']}").status_code, 404)
+            self.assertEqual(self.client.post(endpoint).status_code, 404)
+            with m.app.app_context():
+                self.assertIsNone(m.get_db().execute('SELECT id FROM work_item_photos WHERE id=?', (photo['id'],)).fetchone())

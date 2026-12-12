@@ -1413,6 +1413,7 @@
         </select>
         <span id="work-photo-visibility-notice" role="status"></span>
       </label>
+      <button type="button" class="btn-secondary danger" onclick="deleteCurrentWorkPhoto(this)">Удалить фотографию</button>
       </aside>
     </div>
   </div>
@@ -1880,6 +1881,32 @@ function renderPhotoModal() {
   } else {
     counterEl.classList.add('hidden');
   }
+}
+
+async function deleteCurrentWorkPhoto(button) {
+  var photo = photoModalPhotos[photoModalIndex];
+  if (!photo || !confirm('Удалить эту фотографию из работы?')) return;
+  button.disabled = true;
+  try {
+    var response = await fetch(photo.delete_url, {method: 'POST'});
+    if (!response.ok) throw new Error('delete');
+    document.querySelectorAll('[onclick^="openPhotoModal("]').forEach(function (trigger) {
+      try {
+        var photos = JSON.parse(trigger.getAttribute('onclick').slice('openPhotoModal('.length, -1));
+        photos = photos.filter(function (p) { return p.id !== photo.id; });
+        trigger.setAttribute('onclick', 'openPhotoModal(' + JSON.stringify(photos) + ')');
+        trigger.hidden = !photos.length;
+      } catch (_) {}
+    });
+    photoModalPhotos = photoModalPhotos.filter(function (p) { return p.id !== photo.id; });
+    if (!photoModalPhotos.length) closePhotoModal();
+    else {
+      photoModalIndex = Math.min(photoModalIndex, photoModalPhotos.length - 1);
+      renderPhotoModal();
+    }
+  } catch (_) {
+    document.getElementById('work-photo-visibility-notice').textContent = 'Не удалось удалить фотографию. Повторите попытку.';
+  } finally { button.disabled = false; }
 }
 
 async function savePhotoVisibility(select) {
