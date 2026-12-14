@@ -8,7 +8,7 @@
     try { option = JSON.parse(trigger.dataset.dealerOption); } catch (error) { return; }
     document.getElementById('dealerOptionTitle').textContent = option.name || 'Доп. опция';
     dialog.querySelector('[data-option-photo]').src = dialog.dataset.photoUrl.replace('__PHOTO__', encodeURIComponent(option.photo_filename));
-    dialog.querySelector('[data-option-boats]').textContent = option.boat_name || (option.profile_id ? 'Для этой лодки' : 'Все лодки');
+    dialog.querySelector('[data-option-boats]').textContent = (option.boat_names || []).join(', ') || option.boat_name || (option.profile_id ? 'Для этой лодки' : 'Все лодки');
     dialog.querySelector('[data-option-description]').textContent = option.description || '';
     dialog.querySelector('[data-option-price]').textContent = Number(option.price).toLocaleString('ru-RU') + ' ₽ / лодку';
     if (!dialog.open) dialog.showModal();

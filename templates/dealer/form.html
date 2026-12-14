@@ -364,7 +364,10 @@
       optionRow.hidden = kind.value !== 'boat';
       var choices = optionRow.querySelector('[data-option-choices]');
       choices.textContent = '';
-      var available = optionCatalog.filter(function (o) { return o.active && (!o.profile_id || String(o.profile_id) === profile.value); });
+      var available = optionCatalog.filter(function (o) {
+        var models = Array.isArray(o.profile_ids) ? o.profile_ids : (o.profile_id ? [o.profile_id] : []);
+        return o.active && (!models.length || models.some(function (id) { return String(id) === profile.value; }));
+      });
       row.selectedOptions.forEach(function (o) {
         available = available.filter(function (p) { return p.id !== o.id; });
         available.push(o);

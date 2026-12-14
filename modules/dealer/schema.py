@@ -1,5 +1,7 @@
 """SQLite schema of the dealer center."""
 
+import json
+
 
 def init_schema(conn):
     conn.execute(
@@ -77,6 +79,13 @@ def init_schema(conn):
             updated_at TEXT NOT NULL
         )
     """)
+    option_cols = {row[1] for row in conn.execute("PRAGMA table_info(dealer_boat_options)").fetchall()}
+    if "profile_ids_json" not in option_cols:
+        conn.execute("ALTER TABLE dealer_boat_options ADD COLUMN profile_ids_json TEXT")
+    # NULL denotes a legacy row; [] explicitly means compatible with every boat.
+    for row in conn.execute("SELECT id, profile_id FROM dealer_boat_options WHERE profile_ids_json IS NULL").fetchall():
+        conn.execute("UPDATE dealer_boat_options SET profile_ids_json = ? WHERE id = ?",
+                     (json.dumps([row[1]] if row[1] is not None else []), row[0]))
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_dealer_order_items_order ON dealer_order_items (order_id)"
     )

@@ -62,6 +62,90 @@ class DealerOptionsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302, response.get_data(as_text=True))
         return self.fixture.order()
 
+    def add_boat(self, suffix):
+        with a.app.app_context():
+            db = a.get_db()
+            boat_id = db.execute(
+                "INSERT INTO tuning_boat_profiles (model_key, model_name, equipment_type, specifications, created_at, updated_at) "
+                "VALUES (?, ?, 'boat', '', '2026-12-14 10:00', '2026-12-14 10:00')",
+                ('dealer-test-' + suffix, 'Совместимая лодка ' + suffix),
+            ).lastrowid
+            db.commit()
+            return boat_id
+
+    def test_multiple_models_work_in_catalog_orders_and_saved_details(self):
+        second = self.add_boat('second')
+        third = self.add_boat('third')
+        ids = [self.fixture.boat_id, second]
+        option = self.create_option(compatibility_scope='selected', **{'profile_ids[]': [str(i) for i in ids]})
+        self.assertEqual(json.loads(option['profile_ids_json']), ids)
+        page = self.client.get(f"/dealer/prices/options/{option['id']}").get_data(as_text=True)
+        self.assertIn('Совместимая лодка second', page)
+        for boat_id in ids:
+            self.assertIn(f'value="{boat_id}" checked', page)
+            form = self.order_form([option['id']])
+            form['item_profile_id[]'] = str(boat_id)
+            self.assertEqual(self.client.post('/dealer/orders/new', data=form).status_code, 302)
+            order = self.fixture.order()
+            self.assertEqual(order['total'], 125000)
+            snapshot = json.loads(self.fixture.items(order['id'])[0]['options_json'])[0]
+            self.assertEqual(snapshot['profile_ids'], ids)
+            self.assertEqual(len(snapshot['boat_names']), 2)
+        form['item_profile_id[]'] = str(third)
+        self.assertEqual(self.client.post('/dealer/orders/new', data=form).status_code, 400)
+
+    def test_compatibility_can_change_without_rewriting_sold_options(self):
+        second = self.add_boat('second')
+        option = self.create_option(compatibility_scope='selected', **{'profile_ids[]': [str(self.fixture.boat_id), str(second)]})
+        order = self.create_order([option['id']])
+        item = self.fixture.items(order['id'])[0]
+        # A snapshot written before the multiple-model change remains readable.
+        old_snapshot = json.loads(item['options_json'])
+        for snapshot in old_snapshot:
+            for key in ('profile_ids', 'boat_names', 'boat_name'):
+                snapshot.pop(key, None)
+        with a.app.app_context():
+            db = a.get_db()
+            db.execute('UPDATE dealer_order_items SET options_json=? WHERE id=?', (json.dumps(old_snapshot), item['id']))
+            db.commit()
+        data = self.option_form(compatibility_scope='selected', **{'profile_ids[]': [str(second)]})
+        self.assertEqual(self.client.post(f"/dealer/prices/options/{option['id']}", data=data).status_code, 302)
+        self.assertEqual(self.client.post('/dealer/orders/new', data=self.order_form([option['id']])).status_code, 400)
+        self.assertEqual(self.client.post(f"/dealer/orders/{order['id']}", data=self.order_form([option['id']], item_id=item['id'])).status_code, 302)
+        self.assertEqual(self.fixture.order()['total'], 125000)
+        self.assertEqual(json.loads(self.fixture.items(order['id'])[0]['options_json']), old_snapshot)
+        data['compatibility_scope'] = 'all'
+        self.assertEqual(self.client.post(f"/dealer/prices/options/{option['id']}", data=data).status_code, 302)
+        self.assertEqual(json.loads(self.rows('SELECT profile_ids_json FROM dealer_boat_options')[0]['profile_ids_json']), [])
+        self.create_order([option['id']])
+
+    def test_invalid_compatibility_preserves_the_existing_option(self):
+        option = self.create_option()
+        for raw_ids in ([], [str(self.fixture.motor_id)], ['999999'], ['bad'], [str(self.fixture.boat_id), 'bad']):
+            with self.subTest(raw_ids=raw_ids):
+                data = self.option_form(compatibility_scope='selected', **{'profile_ids[]': raw_ids})
+                response = self.client.post(f"/dealer/prices/options/{option['id']}", data=data)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('value="selected" checked', response.get_data(as_text=True))
+                self.assertEqual(self.rows('SELECT * FROM dealer_boat_options')[0], option)
+
+    def test_legacy_compatibility_migrates_once_and_global_stays_global(self):
+        from modules.dealer.schema import init_schema
+        from modules.dealer.options import catalog
+
+        with sqlite3.connect(':memory:') as db:
+            db.row_factory = sqlite3.Row
+            db.execute('CREATE TABLE tuning_boat_profiles (id INTEGER, model_name TEXT, equipment_type TEXT)')
+            db.execute("INSERT INTO tuning_boat_profiles VALUES (7, 'Старая модель', 'boat')")
+            db.execute('CREATE TABLE dealer_boat_options (id INTEGER PRIMARY KEY, profile_id INTEGER, name TEXT, description TEXT, price REAL, photo_filename TEXT, active INTEGER, created_at TEXT, updated_at TEXT)')
+            for oid, model in ((1, 7), (2, None)):
+                db.execute("INSERT INTO dealer_boat_options VALUES (?, ?, 'Опция', 'Описание', 100, 'photo.jpg', 1, '', '')", (oid, model))
+            init_schema(db)
+            self.assertEqual([o['profile_ids'] for o in catalog(db)], [[7], []])
+            db.execute("UPDATE dealer_boat_options SET profile_ids_json='[]' WHERE id=1")
+            init_schema(db)
+            self.assertEqual([o['profile_ids'] for o in catalog(db)], [[], []])
+
     def test_catalog_photo_and_admin_access(self):
         option = self.create_option()
         page = self.client.get('/dealer/options').get_data(as_text=True)

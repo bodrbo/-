@@ -4137,6 +4137,13 @@ tr.dealer-cancelled td { opacity: 0.55; }
 .dealer-option-dialog .photo-modal-close { top: 10px; right: 10px; }
 .dealer-option-archived { opacity: .65; }
 .dealer-option-list { display: grid; gap: 10px; padding: 12px 0; }
+.dealer-compatible-field { border: 1px solid var(--hairline); border-radius: 8px; padding: 12px; min-width: 0; }
+.dealer-compatible-field legend { padding: 0 6px; font-size: 13px; font-weight: 700; }
+.dealer-compatible-controls { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.dealer-compatible-field label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.dealer-compatible-field input { width: 18px; height: 18px; flex: none; margin: 0; }
+.dealer-compatible-models { display: grid; gap: 10px; max-height: 240px; overflow-y: auto; margin-top: 12px; padding: 4px; }
+.dealer-compatible-field:has(input[name="compatibility_scope"][value="all"]:checked) .dealer-compatible-models { display: none; }
 .dealer-option-choice { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .dealer-option-choice input[type="checkbox"] { width: 18px; height: 18px; flex: none; margin: 0; }
 .dealer-option-row[hidden] { display: none; }

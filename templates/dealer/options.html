@@ -28,7 +28,18 @@
   <form method="post" enctype="multipart/form-data" class="entry-form">
     <div class="field"><label for="optionName">Название</label><input id="optionName" name="name" value="{{ values.get('name', '') }}" maxlength="200" required></div>
     <div class="field field-narrow"><label for="optionPrice">Стоимость, ₽</label><input id="optionPrice" name="price" inputmode="decimal" value="{{ values.get('price', '') }}" required></div>
-    <div class="field"><label for="optionBoat">Для лодок</label><select id="optionBoat" name="profile_id"><option value="">Все лодки</option>{% for boat in boats %}<option value="{{ boat.id }}" {{ 'selected' if values.get('profile_id')|string == boat.id|string }}>{{ boat.model_name }}</option>{% endfor %}</select></div>
+    <fieldset class="field field-wide dealer-compatible-field">
+      <legend>Совместимые модели лодок</legend>
+      <div class="dealer-compatible-controls">
+        <label><input type="radio" name="compatibility_scope" value="all" {{ 'checked' if compatibility_scope == 'all' }}> Все лодки</label>
+        <label><input type="radio" name="compatibility_scope" value="selected" {{ 'checked' if compatibility_scope == 'selected' }}> Выбранные модели</label>
+      </div>
+      <div class="dealer-compatible-models">
+        {% for boat in boats %}
+        <label><input type="checkbox" name="profile_ids[]" value="{{ boat.id }}" {{ 'checked' if boat.id|string in selected_profile_ids }}> {{ boat.model_name }}</label>
+        {% else %}<p class="hint">Сначала добавьте модели в каталог лодок.</p>{% endfor %}
+      </div>
+    </fieldset>
     <div class="field field-wide"><label for="optionDescription">Описание</label><textarea id="optionDescription" name="description" rows="3" maxlength="4000" required>{{ values.get('description', '') }}</textarea></div>
     <div class="field field-wide"><label for="optionPhoto">Фотография — JPG, PNG или WebP, до 5 МБ</label><input id="optionPhoto" name="photo" type="file" accept="image/jpeg,image/png,image/webp" {{ 'required' if not selected }}>
       {% if selected %}<a href="{{ url_for('dealer.option_photo', filename=selected.photo_filename) }}" target="_blank" rel="noopener">Текущая фотография</a>{% endif %}
