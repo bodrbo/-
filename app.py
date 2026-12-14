@@ -12527,6 +12527,11 @@ def unlink_hull_sheet(order_id, sheet_id):
     return redirect(url_for("edit_tuning_order", order_id=order_id))
 
 
+def _tuning_pdf_error_message(error):
+    from modules.pdf_diagnostics import error_message
+    return error_message(error)
+
+
 @app.route("/tuning/<int:order_id>/winter-parking", methods=["GET", "POST"])
 @admin_login_required
 def tuning_winter_parking_contract(order_id):
@@ -12558,11 +12563,12 @@ def tuning_winter_parking_contract(order_id):
             # leave a supposedly completed document behind.
             try:
                 winter.build_pdf(values, _register_act_fonts, COMPANY_REQUISITES, _rubles_to_words)
-            except ImportError:
-                errors.append('Формирование PDF недоступно. Установите зависимости проекта и повторите попытку.')
-            except Exception:
+            except ImportError as error:
+                app.logger.exception("PDF import failed for order %s", order_id)
+                errors.append(_tuning_pdf_error_message(error))
+            except Exception as error:
                 app.logger.exception('Не удалось сформировать договор зимней стоянки заказа %s', order_id)
-                errors.append('Не удалось сформировать PDF. Проверьте данные и повторите попытку.')
+                errors.append(_tuning_pdf_error_message(error))
             if not errors:
                 # The production host may use SQLite < 3.24. Keep both
                 # statements in one transaction without modern UPSERT syntax.
@@ -12603,11 +12609,12 @@ def tuning_winter_parking_pdf(order_id):
         return redirect(url_for('tuning_winter_parking_contract', order_id=order_id))
     try:
         pdf = winter.build_pdf(values, _register_act_fonts, COMPANY_REQUISITES, _rubles_to_words)
-    except ImportError:
-        return 'Формирование PDF временно недоступно: установите зависимости проекта.', 503
-    except Exception:
+    except ImportError as error:
+        app.logger.exception("PDF import failed for order %s", order_id)
+        return app.response_class(_tuning_pdf_error_message(error), status=503, mimetype="text/plain")
+    except Exception as error:
         app.logger.exception('Не удалось открыть договор зимней стоянки заказа %s', order_id)
-        return 'Не удалось сформировать PDF.', 500
+        return app.response_class(_tuning_pdf_error_message(error), status=500, mimetype="text/plain")
     response = app.response_class(pdf, mimetype='application/pdf')
     response.headers['Content-Disposition'] = f'attachment; filename="Winter-parking-{order_id}.pdf"'
     response.headers['Cache-Control'] = 'no-store'
@@ -12682,11 +12689,12 @@ def tuning_repair_contract(order_id):
                     legacy_pdf = _build_repair_contract_pdf(json.loads(saved['data_json']), order_id)
             except ValueError as error:
                 errors.append(str(error))
-            except ImportError:
-                errors.append('Формирование PDF недоступно. Установите зависимости проекта и повторите попытку.')
-            except Exception:
+            except ImportError as error:
+                app.logger.exception("PDF import failed for order %s", order_id)
+                errors.append(_tuning_pdf_error_message(error))
+            except Exception as error:
                 app.logger.exception('Не удалось сформировать договор подряда заказа %s', order_id)
-                errors.append('Не удалось сформировать PDF. Проверьте данные и повторите попытку.')
+                errors.append(_tuning_pdf_error_message(error))
             if not errors:
                 # The production host may use SQLite < 3.24. Keep both
                 # statements in one transaction without modern UPSERT syntax.
@@ -12746,13 +12754,15 @@ def tuning_repair_contract_pdf(order_id):
         return redirect(url_for('tuning_repair_contract', order_id=order_id))
     try:
         pdf = _build_repair_contract_pdf(values, order_id)
-    except ValueError:
-        return redirect(url_for('tuning_repair_contract', order_id=order_id))
-    except ImportError:
-        return 'Формирование PDF временно недоступно: установите зависимости проекта.', 503
-    except Exception:
+    except ValueError as error:
+        app.logger.exception('Некорректные данные PDF договора заказа %s', order_id)
+        return app.response_class(_tuning_pdf_error_message(error), status=400, mimetype='text/plain')
+    except ImportError as error:
+        app.logger.exception("PDF import failed for order %s", order_id)
+        return app.response_class(_tuning_pdf_error_message(error), status=503, mimetype="text/plain")
+    except Exception as error:
         app.logger.exception('Не удалось открыть договор подряда заказа %s', order_id)
-        return 'Не удалось сформировать PDF.', 500
+        return app.response_class(_tuning_pdf_error_message(error), status=500, mimetype="text/plain")
     response = app.response_class(pdf, mimetype='application/pdf')
     response.headers['Content-Disposition'] = f'attachment; filename="Repair-contract-{order_id}.pdf"'
     response.headers['Cache-Control'] = 'no-store'
