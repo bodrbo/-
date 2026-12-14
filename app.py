@@ -347,7 +347,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-05-winter-parking"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-14-repair-contract"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -3135,6 +3135,9 @@ def init_db(db_path=None, include_bootstrap_data=True):
     conn.execute("""CREATE TABLE IF NOT EXISTS tuning_winter_parking_contracts (
         order_id INTEGER PRIMARY KEY, data_json TEXT NOT NULL,
         updated_at TEXT NOT NULL
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS tuning_repair_contracts (
+        order_id INTEGER PRIMARY KEY, data_json TEXT NOT NULL, updated_at TEXT NOT NULL
     )""")
     conn.execute(
         """
@@ -9126,7 +9129,7 @@ def _pdf_text(value):
     return escape(str(value if value is not None else ""))
 
 
-def _build_estimate_pdf(order, items, goods=()):
+def _build_estimate_pdf(order, items, goods=(), contract_heading=None, contract_terms=None):
     """«Расчёт заказа»: the list of works and goods with their prices, the
     discount and what is to be paid, and a place for both signatures. Unlike
     the acts it is made before the work, so it lists every work of the order
@@ -9170,14 +9173,18 @@ def _build_estimate_pdf(order, items, goods=()):
     logo_flowable = _scaled_logo_flowable(
         _document_logo_path(), _DOCUMENT_LOGO_MAX_WIDTH, _DOCUMENT_LOGO_MAX_HEIGHT
     )
-    if logo_flowable is not None:
+    if logo_flowable is not None and not contract_heading:
         flow.append(logo_flowable)
     flow.append(Spacer(1, 12))
     doc_company_name, doc_company_address = _document_company_identity()
+    if contract_heading:
+        doc_company_name, doc_company_address = COMPANY_SHORT_NAME, dict(COMPANY_REQUISITES)["Юридический адрес"]
     flow.append(Paragraph(f"<u>{doc_company_name}</u>", style_company))
     if doc_company_address:
         flow.append(Paragraph(doc_company_address, style_address))
-    flow.append(Paragraph("Расчёт заказа", style_title))
+    flow.append(Paragraph("Смета — Приложение № 2" if contract_heading else "Расчёт заказа", style_title))
+    if contract_heading:
+        flow.append(Paragraph(_pdf_text(contract_heading), style_client))
     flow.append(Paragraph(f"По заказу № {order['id']} от {order_date}", style_subtitle))
     flow.append(Paragraph(
         f"Заказчик {_pdf_text(order['client_name'])} ({_pdf_text(tuning_equipment_label(order))})",
@@ -9213,7 +9220,7 @@ def _build_estimate_pdf(order, items, goods=()):
     if goods:
         if items:
             flow.append(Spacer(1, 18))
-        flow.append(Paragraph("Товары", style_section))
+        flow.append(Paragraph("Покупные товары" if contract_heading else "Товары", style_section))
         goods_data = [["№", "Наименование товара", "Цена", "Кол-во", "Ед. изм.", "Сумма"]]
         goods_sum = 0.0
         goods_qty = 0.0
@@ -9242,6 +9249,8 @@ def _build_estimate_pdf(order, items, goods=()):
         flow.append(summary_tbl)
         total_sum = payable
 
+    if contract_terms:
+        flow.append(Paragraph(_pdf_text(contract_terms).replace("\n", "<br/>"), style_client))
     closing = [
         Spacer(1, 22),
         Paragraph(f"Итого к оплате: {_rubles_to_words(total_sum)}", style_bold),
@@ -12600,6 +12609,131 @@ def tuning_winter_parking_pdf(order_id):
     return response
 
 
+def _repair_contract_terms(order):
+    from modules.tuning_repair_contract import terms_text
+    return terms_text(tuning_payment_terms.read_payment_terms(order), order['total'])
+
+
+def _build_repair_contract_pdf(values, order_id):
+    from modules import tuning_repair_contract as repair
+    db = get_db()
+    order = db.execute('SELECT * FROM tuning_orders WHERE id=?', (order_id,)).fetchone()
+    terms = tuning_payment_terms.read_payment_terms(order)
+    if not terms:
+        raise ValueError('Назначьте условия оплаты в поле «Условия» заказа.')
+    items = db.execute("SELECT * FROM tuning_order_items WHERE order_id=? AND status != 'removed' ORDER BY position,id", (order_id,)).fetchall()
+    goods = db.execute('SELECT * FROM tuning_order_products WHERE order_id=? ORDER BY position,id', (order_id,)).fetchall()
+    if any(item['price_pending'] for item in items):
+        raise ValueError('Сначала рассчитайте стоимость всех работ заказа.')
+    import fitz
+    main = repair.build_pdf(values, _register_act_fonts, COMPANY_REQUISITES, _rubles_to_words, order, terms, items, goods)
+    estimate_order = dict(order)
+    estimate_order['client_name'] = values['customer_name']
+    estimate_order['boat_model'] = values['boat_model']
+    estimate = _build_estimate_pdf(estimate_order, items, goods, contract_heading='К договору № ' + values['number'] + ' от ' + dt.date.fromisoformat(values['contract_date']).strftime('%d.%m.%Y'), contract_terms=repair.terms_text(terms, order['total']))
+    with fitz.open(stream=main, filetype='pdf') as document:
+        with fitz.open(stream=estimate, filetype='pdf') as appendix:
+            document.insert_pdf(appendix)
+        return document.tobytes()
+
+
+@app.route("/tuning/<int:order_id>/repair-contract", methods=["GET", "POST"])
+@admin_login_required
+def tuning_repair_contract(order_id):
+    from modules import tuning_repair_contract as winter
+    db = get_db()
+    order = db.execute("SELECT * FROM tuning_orders WHERE id = ?", (order_id,)).fetchone()
+    if order is None:
+        abort(404)
+    if order['equipment_type'] != 'boat':
+        abort(404)
+    saved = db.execute("SELECT data_json FROM tuning_repair_contracts WHERE order_id = ?", (order_id,)).fetchone()
+    sources, warnings, errors = {}, [], []
+    if saved:
+        values = json.loads(saved['data_json'])
+    else:
+        profile = _tuning_catalog_db().execute(
+            "SELECT * FROM tuning_boat_profiles WHERE model_key = ? AND equipment_type = 'boat'",
+            (_tuning_equipment_profile_key('boat', order['boat_model']),),
+        ).fetchone()
+        client = db.execute("SELECT * FROM clients WHERE id = ?", (order['client_id'],)).fetchone() if order['client_id'] else None
+        motors = db.execute("SELECT * FROM tuning_order_motors WHERE order_id = ? ORDER BY id", (order_id,)).fetchall()
+        tickets = db.execute("SELECT * FROM tuning_order_ship_tickets WHERE order_id = ? ORDER BY id DESC", (order_id,)).fetchall()
+        values, sources, warnings = winter.prefill(order, profile, client, motors, tickets,
+                                                  os.path.join(app.static_folder, 'tuning_ship_tickets'))
+        previous = db.execute('SELECT data_json FROM tuning_winter_parking_contracts WHERE order_id=?', (order_id,)).fetchone()
+        if previous:
+            for key, value in json.loads(previous['data_json']).items():
+                if key in winter.FIELDS and not values.get(key):
+                    values[key] = value
+                    sources[key] = 'Из договора зимней стоянки этого заказа'
+    if request.method == 'POST':
+        values, errors = winter.validate(request.form)
+        if not errors:
+            # Generate before committing: unavailable PDF dependencies must not
+            # leave a supposedly completed document behind.
+            try:
+                _build_repair_contract_pdf(values, order_id)
+            except ValueError as error:
+                errors.append(str(error))
+            except ImportError:
+                errors.append('Формирование PDF недоступно. Установите зависимости проекта и повторите попытку.')
+            except Exception:
+                app.logger.exception('Не удалось сформировать договор подряда заказа %s', order_id)
+                errors.append('Не удалось сформировать PDF. Проверьте данные и повторите попытку.')
+            if not errors:
+                # The production host may use SQLite < 3.24. Keep both
+                # statements in one transaction without modern UPSERT syntax.
+                payload = json.dumps(values, ensure_ascii=False)
+                updated_at = dt.datetime.now().isoformat(timespec='seconds')
+                try:
+                    db.execute("INSERT OR IGNORE INTO tuning_repair_contracts "
+                               "(order_id, data_json, updated_at) VALUES (?, ?, ?)",
+                               (order_id, payload, updated_at))
+                    db.execute("UPDATE tuning_repair_contracts SET data_json=?, updated_at=? WHERE order_id=?",
+                               (payload, updated_at, order_id))
+                    db.commit()
+                except sqlite3.Error:
+                    db.rollback()
+                    app.logger.exception('Не удалось сохранить договор подряда заказа %s', order_id)
+                    errors.append('Не удалось сохранить договор. Введённые данные сохранены в форме; повторите попытку.')
+                else:
+                    return redirect(url_for('tuning_repair_contract', order_id=order_id, saved=1))
+    response = app.make_response((render_template('tuning_repair_contract.html', order=order, values=values,
+        groups=winter.GROUPS, sources=sources, warnings=warnings, errors=errors,
+        has_document=bool(saved), notice=bool(request.args.get('saved')), location=winter.LOCATION,
+        payment_terms_text=_repair_contract_terms(order), active_page='tuning', sub_page='orders'), 400 if errors else 200))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.route("/tuning/<int:order_id>/repair-contract.pdf")
+@admin_login_required
+def tuning_repair_contract_pdf(order_id):
+    from modules import tuning_repair_contract as winter
+    db = get_db()
+    row = db.execute("SELECT c.data_json FROM tuning_repair_contracts c JOIN tuning_orders o ON o.id=c.order_id "
+                     "WHERE c.order_id=? AND o.equipment_type='boat'", (order_id,)).fetchone()
+    if row is None:
+        abort(404)
+    values, errors = winter.validate(json.loads(row['data_json']))
+    if errors:
+        return redirect(url_for('tuning_repair_contract', order_id=order_id))
+    try:
+        pdf = _build_repair_contract_pdf(values, order_id)
+    except ValueError:
+        return redirect(url_for('tuning_repair_contract', order_id=order_id))
+    except ImportError:
+        return 'Формирование PDF временно недоступно: установите зависимости проекта.', 503
+    except Exception:
+        app.logger.exception('Не удалось открыть договор подряда заказа %s', order_id)
+        return 'Не удалось сформировать PDF.', 500
+    response = app.response_class(pdf, mimetype='application/pdf')
+    response.headers['Content-Disposition'] = f'attachment; filename="Repair-contract-{order_id}.pdf"'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @app.route("/tuning/edit/<int:order_id>/ship-ticket", methods=["POST"])
 @admin_login_required
 def upload_tuning_ship_ticket(order_id):
@@ -13507,6 +13641,7 @@ def edit_tuning_order(order_id):
             yookassa_notice=session.pop("yookassa_notice", None),
             hull_sheets=hull_sheets, available_hull_sheets=available_hull_sheets,
             ship_tickets=ship_tickets,
+            repair_contract_exists=db.execute("SELECT 1 FROM tuning_repair_contracts WHERE order_id = ?", (order_id,)).fetchone() is not None,
             winter_contract_exists=db.execute("SELECT 1 FROM tuning_winter_parking_contracts WHERE order_id = ?", (order_id,)).fetchone() is not None,
             document_error=session.pop("tuning_document_error", None),
             document_notice=session.pop("tuning_document_notice", None),
@@ -13675,6 +13810,7 @@ def _delete_tuning_order_records(db, order_ids):
         except OSError:
             pass
     db.executemany("DELETE FROM tuning_order_ship_tickets WHERE order_id = ?", parameters)
+    db.executemany("DELETE FROM tuning_repair_contracts WHERE order_id = ?", parameters)
     db.executemany("DELETE FROM tuning_winter_parking_contracts WHERE order_id = ?", parameters)
     for table_name in (
         "tuning_order_items",

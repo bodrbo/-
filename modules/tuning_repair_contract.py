@@ -1,0 +1,107 @@
+"""Order repair contract and handover appendix; boat extraction shared with winter parking."""
+import datetime as dt
+import io
+import re
+from decimal import Decimal, ROUND_HALF_UP
+from xml.sax.saxutils import escape
+from . import tuning_winter_parking as winter
+
+GROUPS = (
+    ('Договор', (('number','Номер договора','text',True),('contract_date','Дата договора','date',True),
+                  ('term','Срок исполнения работ','text',True),('warranty','Срок гарантии на работы','text',True),
+                  ('handover_date','Дата приёма-передачи','date',True))),
+    winter.GROUPS[1], winter.GROUPS[2],
+    ('Дополнительные данные судового билета', tuple((k,label,'text',True) for k,label in (
+        ('country','Страна постройки'),('registry','Номер регистрационной записи в реестре'),
+        ('mass','Масса укомплектованного судна'),('navigation','Категория района плавания'),
+        ('owner','Собственник по судовому билету'),('registration_dates','Даты регистрации и освидетельствования')))),
+    ('Акт приёма-передачи',tuple((k,label,'text',True) for k,label in (
+        ('equipment','Комплектация и имущество'),('condition','Состояние и способ его фиксации'),('remarks','Замечания сторон')))),
+)
+FIELDS = {k:(label,kind,required) for _,fields in GROUPS for k,label,kind,required in fields}
+LOCATION = winter.LOCATION
+
+
+def prefill(*args):
+    texts=[]
+    values,sources,warnings=winter.prefill(*args,ticket_texts=texts)
+    aliases={'country':'Страна постройки','registry':'Номер регистрационной записи в реестре',
+             'mass':'Масса укомплектованного судна','navigation':'Категория сложности района плавания',
+             'owner':'Собственник','registration_dates':'Дата регистрации судна / освидетельствования'}
+    for ticket,text in texts:
+        for key,label in aliases.items():
+            matches=re.findall(r'^'+re.escape(label)+r'(?: \(по судовому билету\))?\s*[:：]\s*([^\n]+)',text,re.I|re.M)
+            if len(set(matches))==1 and not values.get(key):
+                values[key]=matches[0].strip();sources[key]='Из судового билета: '+ticket['original_filename']
+    order=dict(args[0]);values['number']='ПР-'+str(order['id'])
+    values['term']=('До '+order['deadline_date']) if order.get('deadline_date') else ''
+    values['handover_date']=order.get('acceptance_date') or ''
+    return {k:values.get(k,'') for k in FIELDS},sources,warnings
+
+
+def validate(form):
+    # Reuse passport/numeric/date rules without requiring storage-only fields.
+    data={k:str(form.get(k,'')).strip() for k in FIELDS}
+    dummy={k:'Не применяется' for k in winter.FIELDS}
+    dummy.update(data,start_date=data.get('contract_date',''),end_date=data.get('contract_date',''),amount='0')
+    checked,errors=winter.validate(dummy)
+    for key in data:
+        if key in checked:data[key]=checked[key]
+    for key,(label,kind,required) in FIELDS.items():
+        if key in winter.FIELDS:continue
+        if required and not data[key]:errors.append('Заполните поле «'+label+'».')
+        if len(data[key])>1000:errors.append('Слишком длинное значение: «'+label+'».')
+        if kind=='date' and data[key]:
+            try:dt.date.fromisoformat(data[key])
+            except ValueError:errors.append('Проверьте дату: '+label)
+    return data,errors
+
+
+def terms_text(terms,total):
+    if not terms:return 'Не назначены. Укажите условия оплаты в поле «Условия» заказа перед формированием договора.'
+    if terms['type']=='schedule':
+        return 'Оплата по графику:\n'+'\n'.join(dt.date.fromisoformat(p['date']).strftime('%d.%m.%Y')+' — '+p['amount']+' руб.' for p in terms['payments'])
+    percent=Decimal(terms['percent']);total=Decimal(str(total)).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)
+    advance=(total*percent/100).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)
+    return f'Предоплата {percent}% от общей стоимости заказа: {advance:.2f} руб.. Остаток к оплате: {total-advance:.2f} руб..'
+
+
+def build_pdf(v,register_fonts,requisites,amount_words,order,terms,items,goods):
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.enums import TA_CENTER,TA_JUSTIFY
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate,Paragraph,Table,TableStyle,PageBreak
+    from reportlab.lib import colors
+    register_fonts();buf=io.BytesIO()
+    doc=SimpleDocTemplate(buf,pagesize=(210*mm,297*mm),leftMargin=18*mm,rightMargin=18*mm,topMargin=16*mm,bottomMargin=18*mm,title='Договор подряда',author='ООО «Бодрый Боцман»')
+    body=ParagraphStyle('repair-body',fontName='OpenSans',fontSize=9,leading=13,spaceAfter=7,alignment=TA_JUSTIFY)
+    title=ParagraphStyle('repair-title',parent=body,fontName='OpenSans-Bold',fontSize=13,leading=17,alignment=TA_CENTER,spaceAfter=12)
+    cell=ParagraphStyle('repair-cell',parent=body,fontSize=8,leading=11,alignment=0,spaceAfter=2)
+    def p(text,style=body):return Paragraph(escape(str(text)).replace('\n','<br/>'),style)
+    def date(key):return dt.date.fromisoformat(v[key]).strftime('%d.%m.%Y')
+    def table(rows,widths=(62,112)):
+        t=Table([[p(x,cell) for x in row] for row in rows],colWidths=[x*mm for x in widths],hAlign='LEFT')
+        t.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.4,colors.grey),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),6),('RIGHTPADDING',(0,0),(-1,-1),6),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)]));return t
+    ref='№ '+v['number']+' от '+date('contract_date')
+    customer=v['customer_name']+', паспорт '+v['passport_series']+' № '+v['passport_number']+', выдан '+v['passport_issued_by']+' '+date('passport_issue_date')+', код '+v['passport_code']
+    work=sum(Decimal(str(i['price'])) for i in items);products=sum(Decimal(str(g['quantity']))*Decimal(str(g['unit_price'])) for g in goods)
+    total=Decimal(str(order['total'])).quantize(Decimal('.01'))
+    signatures=[['Заказчик','Исполнитель'],[v['customer_name']+'\n'+customer+'\nАдрес: '+v['customer_address']+'\nТелефон: '+v['phone']+'\n'+v['email']+'\n\n____________ / '+v['customer_name'],'\n'.join(k+': '+value for k,value in requisites)+'\n\n____________ / Д. Е. Жмаев']]
+    clauses=[
+        '1. Заказчик поручает и обязуется принять и оплатить, а Исполнитель принимает на себя и обязуется выполнить работы по комплексному ремонту маломерного судна «'+v['boat_name']+'» марки '+v['boat_model']+', бортовой номер '+v['registration_number']+', длиной '+v['length']+' м, шириной '+v['width']+' м, материал корпуса — '+v['material']+' (далее — Катер).',
+        f'2. Стоимость работ по Смете составляет {work:.2f} руб.. Состав работ указан в Смете (Приложение № 2) и в заказе № {order["id"]} в CRM-системе business.bodrbo.ru.',
+        f'3. Стоимость покупных товаров по Смете составляет {products:.2f} руб.. Общая стоимость заказа с учётом скидок: {total:.2f} руб. ({amount_words(float(total))}). Условия оплаты для всей стоимости заказа: '+terms_text(terms,total),
+        '4. Срок исполнения работ: '+v['term']+'.',
+        '5. Заказчик передаёт Катер свободным от личных вещей. Исполнитель примет меры к сохранению, но не несёт ответственности за личные вещи Заказчика, случайно оставшиеся на Катере.',
+        '6. Гарантия на работы: '+v['warranty']+'.',
+        '7. Производство работ силами Заказчика в помещении Тюнинга не допускается, но Заказчик имеет право посещать Тюнинг по предварительному согласованию с Исполнителем и вести фото- и видеосъёмку.',
+        '8. Исполнитель приложит максимальные профессиональные усилия для наилучшего выполнения работ. При обнаружении необходимости произвести дополнительные работы Исполнитель предварительно согласует с Заказчиком их стоимость и сроки либо получит отказ Заказчика их производить.',
+        '9. Передача Катера Исполнителю для производства работ оформляется Актом приёма-передачи маломерного судна (Приложение № 1). Приложения № 1 и № 2 являются неотъемлемой частью Договора.',
+        '10. Договор составлен в двух экземплярах, имеющих одинаковую юридическую силу, по одному для каждой стороны. Во всём, что не предусмотрено Договором, стороны руководствуются действующим законодательством РФ.',
+    ]
+    flow=[p('ДОГОВОР ПОДРЯДА '+ref,title),p('на комплексный ремонт маломерного судна',title),p('Санкт-Петербург, '+date('contract_date')),p(customer+', далее — Заказчик, с одной стороны, и '+winter.EXECUTOR+', далее — Исполнитель, с другой стороны, заключили настоящий договор о нижеследующем.')]
+    flow.extend(p(c) for c in clauses)
+    flow+=[p('11. Реквизиты и подписи сторон'),table(signatures,(87,87)),PageBreak(),p('Приложение № 1 к Договору '+ref),p('АКТ ПРИЁМА-ПЕРЕДАЧИ МАЛОМЕРНОГО СУДНА',title),p('Санкт-Петербург, '+date('handover_date')),p(v['customer_name']+' передал, а ООО «Бодрый Боцман» приняло для производства работ Катер со следующими данными:')]
+    keys=['boat_name','boat_model','registration_number','hull_number','year','country','registry','material','length','width','mass','engine','navigation','owner','registration_dates']
+    flow+=[table([(FIELDS[k][0],v[k]) for k in keys]),p('2. Комплектация и имущество: '+v['equipment']),p('3. Состояние Катера и фиксация состояния: '+v['condition']),p('4. Дополнительные замечания: '+v['remarks']),p('5. Катер передан свободным от личных вещей, за исключением перечисленных в пункте 2 настоящего Акта.'),p('6. Стороны подтверждают приём-передачу Катера на указанных в настоящем Акте условиях.'),p('7. Настоящий Акт является Приложением № 1 к Договору '+ref+' и составлен в двух экземплярах, по одному для каждой стороны.'),table([['Заказчик (передал)','Исполнитель (принял)'],[v['customer_name']+'\n____________','ООО «Бодрый Боцман»\n____________ / Д. Е. Жмаев']],(87,87))]
+    doc.build(flow);return buf.getvalue()

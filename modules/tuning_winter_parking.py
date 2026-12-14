@@ -147,7 +147,7 @@ def extract_ticket_text(path):
         return '\n'.join(texts)
 
 
-def prefill(order, profile, client, motors, tickets, tickets_dir):
+def prefill(order, profile, client, motors, tickets, tickets_dir, ticket_texts=None):
     order, profile, client = dict(order), dict(profile or {}), dict(client or {})
     today = dt.date.today().isoformat()
     values = {k: '' for k in FIELDS}
@@ -173,7 +173,10 @@ def prefill(order, profile, client, motors, tickets, tickets_dir):
     for ticket in tickets:
         try:
             filename = Path(ticket['filename']).name
-            data = parse_ticket_text(extract_ticket_text(Path(tickets_dir) / filename))
+            text = extract_ticket_text(Path(tickets_dir) / filename)
+            if ticket_texts is not None:
+                ticket_texts.append((ticket, text))
+            data = parse_ticket_text(text)
             if not data:
                 warnings.append('Не удалось уверенно определить поля судового билета. Проверьте и заполните сведения о лодке вручную.')
             for key, value in data.items():
