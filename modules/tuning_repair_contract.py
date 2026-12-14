@@ -79,14 +79,14 @@ def build_pdf(v,register_fonts,requisites,amount_words,order,terms,items,goods):
         if v[key]=='________________':v[key]=''
     register_fonts();buf=io.BytesIO()
     doc=SimpleDocTemplate(buf,pagesize=(210*mm,297*mm),leftMargin=18*mm,rightMargin=18*mm,topMargin=16*mm,bottomMargin=18*mm,title='Договор подряда',author='ООО «Бодрый Боцман»')
-    body=ParagraphStyle('repair-body',fontName='OpenSans',fontSize=9,leading=13,spaceAfter=7,alignment=TA_JUSTIFY)
-    title=ParagraphStyle('repair-title',parent=body,fontName='OpenSans-Bold',fontSize=13,leading=17,alignment=TA_CENTER,spaceAfter=12)
-    cell=ParagraphStyle('repair-cell',parent=body,fontSize=8,leading=11,alignment=0,spaceAfter=2)
+    body=ParagraphStyle('repair-body',fontName='OpenSans',fontSize=9,leading=11,spaceAfter=5,alignment=TA_JUSTIFY)
+    title=ParagraphStyle('repair-title',parent=body,fontName='OpenSans-Bold',fontSize=9,leading=11,alignment=TA_CENTER,spaceAfter=7)
+    cell=ParagraphStyle('repair-cell',parent=body,fontSize=9,leading=11,alignment=0,spaceAfter=2)
     def p(text,style=body):return Paragraph(escape(str(text)).replace('\n','<br/>'),style)
     def date(key):return dt.date.fromisoformat(v[key]).strftime('%d.%m.%Y') if v[key] else '________________'
     def table(rows,widths=(62,112)):
         t=Table([[p(x,cell) for x in row] for row in rows],colWidths=[x*mm for x in widths],hAlign='LEFT')
-        t.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.4,colors.grey),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),6),('RIGHTPADDING',(0,0),(-1,-1),6),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)]));return t
+        t.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.4,colors.grey),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),6),('RIGHTPADDING',(0,0),(-1,-1),6),('TOPPADDING',(0,0),(-1,-1),3),('BOTTOMPADDING',(0,0),(-1,-1),3)]));return t
     ref='№ '+v['number']+' от '+date('contract_date')
     customer=v['customer_name']+', паспорт '+v['passport_series']+' № '+v['passport_number']+', выдан '+v['passport_issued_by']+' '+date('passport_issue_date')+', код '+v['passport_code']
     work=sum(Decimal(str(i['price'])) for i in items);products=sum(Decimal(str(g['quantity']))*Decimal(str(g['unit_price'])) for g in goods)

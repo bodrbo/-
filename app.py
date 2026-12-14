@@ -9169,6 +9169,13 @@ def _build_estimate_pdf(order, items, goods=(), contract_heading=None, contract_
     style_section = ParagraphStyle("section", fontName="OpenSans-Bold", fontSize=11.5, leading=15,
                                     spaceBefore=4, spaceAfter=8)
 
+    if contract_heading:
+        for style in (style_company, style_address, style_title, style_subtitle,
+                      style_client, style_cell, style_bold, style_section):
+            style.fontSize = 9
+            style.leading = 11
+            style.spaceAfter = min(style.spaceAfter, 7)
+
     try:
         order_date = dt.date.fromisoformat(_order_business_date(order)).strftime("%d.%m.%Y")
     except ValueError:
@@ -9202,14 +9209,14 @@ def _build_estimate_pdf(order, items, goods=(), contract_heading=None, contract_
         ("FONTNAME", (0, 0), (-1, -1), "OpenSans"),
         ("FONTNAME", (0, 0), (-1, 0), "OpenSans-Bold"),
         ("FONTNAME", (0, -1), (-1, -1), "OpenSans-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 9.5),
+        ("FONTSIZE", (0, 0), (-1, -1), 9 if contract_heading else 9.5),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
         ("ALIGN", (0, 0), (0, -1), "CENTER"),
         ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
         ("ALIGN", (2, 0), (-1, 0), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 2 if contract_heading else 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2 if contract_heading else 5),
     ])
 
     total_sum = 0.0
@@ -9224,7 +9231,7 @@ def _build_estimate_pdf(order, items, goods=(), contract_heading=None, contract_
 
     if goods:
         if items:
-            flow.append(Spacer(1, 18))
+            flow.append(Spacer(1, 8 if contract_heading else 18))
         flow.append(Paragraph("Покупные товары" if contract_heading else "Товары", style_section))
         goods_data = [["№", "Наименование товара", "Цена", "Кол-во", "Ед. изм.", "Сумма"]]
         goods_sum = 0.0
@@ -9251,15 +9258,17 @@ def _build_estimate_pdf(order, items, goods=(), contract_heading=None, contract_
 
     summary_tbl, payable = _act_order_discount_summary(order, total_sum, goods, work_widths, mm)
     if summary_tbl is not None:
+        if contract_heading:
+            summary_tbl.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 9)]))
         flow.append(summary_tbl)
         total_sum = payable
 
     if contract_terms:
         flow.append(Paragraph(_pdf_text(contract_terms).replace("\n", "<br/>"), style_client))
     closing = [
-        Spacer(1, 22),
+        Spacer(1, 10 if contract_heading else 22),
         Paragraph(f"Итого к оплате: {_rubles_to_words(total_sum)}", style_bold),
-        Spacer(1, 40),
+        Spacer(1, 18 if contract_heading else 40),
     ]
     sig_table = Table(
         [["Заказчик " + "_" * 28, "Исполнитель" + "_" * 24]],
@@ -9267,7 +9276,7 @@ def _build_estimate_pdf(order, items, goods=(), contract_heading=None, contract_
     )
     sig_table.setStyle(TableStyle([
         ("FONTNAME", (0, 0), (-1, -1), "OpenSans-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 10.5),
+        ("FONTSIZE", (0, 0), (-1, -1), 9 if contract_heading else 10.5),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
     ]))
