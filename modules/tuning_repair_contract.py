@@ -18,6 +18,7 @@ GROUPS = (
     ('Акт приёма-передачи',tuple((k,label,'text',True) for k,label in (
         ('equipment','Комплектация и имущество'),('condition','Состояние и способ его фиксации'),('remarks','Замечания сторон')))),
 )
+GROUPS = tuple((title, tuple((key,label,kind,False) for key,label,kind,_ in fields)) for title,fields in GROUPS)
 FIELDS = {k:(label,kind,required) for _,fields in GROUPS for k,label,kind,required in fields}
 LOCATION = winter.LOCATION
 
@@ -40,25 +41,26 @@ def prefill(*args):
 
 
 def validate(form):
-    # Reuse passport/numeric/date rules without requiring storage-only fields.
     data={k:str(form.get(k,'')).strip() for k in FIELDS}
-    dummy={k:'Не применяется' for k in winter.FIELDS}
-    dummy.update(data,start_date=data.get('contract_date',''),end_date=data.get('contract_date',''),amount='0')
-    checked,errors=winter.validate(dummy)
-    for key in data:
-        if key in checked:data[key]=checked[key]
-    for key,(label,kind,required) in FIELDS.items():
-        if key in winter.FIELDS:continue
-        if required and not data[key]:errors.append('Заполните поле «'+label+'».')
-        if len(data[key])>1000:errors.append('Слишком длинное значение: «'+label+'».')
-        if kind=='date' and data[key]:
-            try:dt.date.fromisoformat(data[key])
+    errors=[]
+    for key,(label,kind,_) in FIELDS.items():
+        value=data[key]
+        if len(value)>1000:errors.append('Слишком длинное значение: «'+label+'».')
+        if not value:continue
+        if kind=='date':
+            try:dt.date.fromisoformat(value)
             except ValueError:errors.append('Проверьте дату: '+label)
+        if key in ('length','width'):
+            try:
+                number=Decimal(value.replace(',','.'))
+                if not number.is_finite() or not 0<number<10000:raise ValueError
+                data[key]=str(number)
+            except (ValueError,ArithmeticError):errors.append('Проверьте число: '+label)
     return data,errors
 
 
 def terms_text(terms,total):
-    if not terms:return 'Не назначены. Укажите условия оплаты в поле «Условия» заказа перед формированием договора.'
+    if not terms:return 'Условия оплаты не указаны.'
     if terms['type']=='schedule':
         return 'Оплата по графику:\n'+'\n'.join(dt.date.fromisoformat(p['date']).strftime('%d.%m.%Y')+' — '+p['amount']+' руб.' for p in terms['payments'])
     percent=Decimal(terms['percent']);total=Decimal(str(total)).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)
@@ -72,13 +74,16 @@ def build_pdf(v,register_fonts,requisites,amount_words,order,terms,items,goods):
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate,Paragraph,Table,TableStyle,PageBreak
     from reportlab.lib import colors
+    v={k:(value or '________________') for k,value in v.items()}
+    for key in (k for k,(_,kind,_) in FIELDS.items() if kind=='date'):
+        if v[key]=='________________':v[key]=''
     register_fonts();buf=io.BytesIO()
     doc=SimpleDocTemplate(buf,pagesize=(210*mm,297*mm),leftMargin=18*mm,rightMargin=18*mm,topMargin=16*mm,bottomMargin=18*mm,title='Договор подряда',author='ООО «Бодрый Боцман»')
     body=ParagraphStyle('repair-body',fontName='OpenSans',fontSize=9,leading=13,spaceAfter=7,alignment=TA_JUSTIFY)
     title=ParagraphStyle('repair-title',parent=body,fontName='OpenSans-Bold',fontSize=13,leading=17,alignment=TA_CENTER,spaceAfter=12)
     cell=ParagraphStyle('repair-cell',parent=body,fontSize=8,leading=11,alignment=0,spaceAfter=2)
     def p(text,style=body):return Paragraph(escape(str(text)).replace('\n','<br/>'),style)
-    def date(key):return dt.date.fromisoformat(v[key]).strftime('%d.%m.%Y')
+    def date(key):return dt.date.fromisoformat(v[key]).strftime('%d.%m.%Y') if v[key] else '________________'
     def table(rows,widths=(62,112)):
         t=Table([[p(x,cell) for x in row] for row in rows],colWidths=[x*mm for x in widths],hAlign='LEFT')
         t.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.4,colors.grey),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),6),('RIGHTPADDING',(0,0),(-1,-1),6),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)]));return t

@@ -347,7 +347,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-14-repair-contract"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-14-repair-contract-versions"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -3138,6 +3138,11 @@ def init_db(db_path=None, include_bootstrap_data=True):
     )""")
     conn.execute("""CREATE TABLE IF NOT EXISTS tuning_repair_contracts (
         order_id INTEGER PRIMARY KEY, data_json TEXT NOT NULL, updated_at TEXT NOT NULL
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS tuning_repair_contract_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
+        version INTEGER NOT NULL, data_json TEXT NOT NULL, pdf BLOB NOT NULL,
+        created_at TEXT NOT NULL, UNIQUE(order_id, version)
     )""")
     conn.execute(
         """
@@ -12619,8 +12624,6 @@ def _build_repair_contract_pdf(values, order_id):
     db = get_db()
     order = db.execute('SELECT * FROM tuning_orders WHERE id=?', (order_id,)).fetchone()
     terms = tuning_payment_terms.read_payment_terms(order)
-    if not terms:
-        raise ValueError('Назначьте условия оплаты в поле «Условия» заказа.')
     items = db.execute("SELECT * FROM tuning_order_items WHERE order_id=? AND status != 'removed' ORDER BY position,id", (order_id,)).fetchall()
     goods = db.execute('SELECT * FROM tuning_order_products WHERE order_id=? ORDER BY position,id', (order_id,)).fetchall()
     if any(item['price_pending'] for item in items):
@@ -12630,7 +12633,7 @@ def _build_repair_contract_pdf(values, order_id):
     estimate_order = dict(order)
     estimate_order['client_name'] = values['customer_name']
     estimate_order['boat_model'] = values['boat_model']
-    estimate = _build_estimate_pdf(estimate_order, items, goods, contract_heading='К договору № ' + values['number'] + ' от ' + dt.date.fromisoformat(values['contract_date']).strftime('%d.%m.%Y'), contract_terms=repair.terms_text(terms, order['total']))
+    estimate = _build_estimate_pdf(estimate_order, items, goods, contract_heading='К договору № ' + values['number'] + ' от ' + (dt.date.fromisoformat(values['contract_date']).strftime('%d.%m.%Y') if values['contract_date'] else '________________'), contract_terms=repair.terms_text(terms, order['total']))
     with fitz.open(stream=main, filetype='pdf') as document:
         with fitz.open(stream=estimate, filetype='pdf') as appendix:
             document.insert_pdf(appendix)
@@ -12673,7 +12676,10 @@ def tuning_repair_contract(order_id):
             # Generate before committing: unavailable PDF dependencies must not
             # leave a supposedly completed document behind.
             try:
-                _build_repair_contract_pdf(values, order_id)
+                pdf = _build_repair_contract_pdf(values, order_id)
+                legacy_pdf = None
+                if saved and db.execute('SELECT 1 FROM tuning_repair_contract_versions WHERE order_id=?',(order_id,)).fetchone() is None:
+                    legacy_pdf = _build_repair_contract_pdf(json.loads(saved['data_json']), order_id)
             except ValueError as error:
                 errors.append(str(error))
             except ImportError:
@@ -12687,11 +12693,17 @@ def tuning_repair_contract(order_id):
                 payload = json.dumps(values, ensure_ascii=False)
                 updated_at = dt.datetime.now().isoformat(timespec='seconds')
                 try:
+                    if legacy_pdf is not None:
+                        db.execute('INSERT INTO tuning_repair_contract_versions (order_id,version,data_json,pdf,created_at) VALUES (?,1,?,?,?)',
+                                   (order_id, saved['data_json'], legacy_pdf, updated_at))
                     db.execute("INSERT OR IGNORE INTO tuning_repair_contracts "
                                "(order_id, data_json, updated_at) VALUES (?, ?, ?)",
                                (order_id, payload, updated_at))
                     db.execute("UPDATE tuning_repair_contracts SET data_json=?, updated_at=? WHERE order_id=?",
                                (payload, updated_at, order_id))
+                    db.execute("INSERT INTO tuning_repair_contract_versions (order_id,version,data_json,pdf,created_at) "
+                               "SELECT ?,COALESCE(MAX(version),0)+1,?,?,? FROM tuning_repair_contract_versions WHERE order_id=?",
+                               (order_id, payload, pdf, updated_at, order_id))
                     db.commit()
                 except sqlite3.Error:
                     db.rollback()
@@ -12702,7 +12714,7 @@ def tuning_repair_contract(order_id):
     response = app.make_response((render_template('tuning_repair_contract.html', order=order, values=values,
         groups=winter.GROUPS, sources=sources, warnings=warnings, errors=errors,
         has_document=bool(saved), notice=bool(request.args.get('saved')), location=winter.LOCATION,
-        payment_terms_text=_repair_contract_terms(order), active_page='tuning', sub_page='orders'), 400 if errors else 200))
+        versions=db.execute('SELECT version,created_at FROM tuning_repair_contract_versions WHERE order_id=? ORDER BY version DESC',(order_id,)).fetchall(), payment_terms_text=_repair_contract_terms(order), active_page='tuning', sub_page='orders'), 400 if errors else 200))
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -12716,6 +12728,19 @@ def tuning_repair_contract_pdf(order_id):
                      "WHERE c.order_id=? AND o.equipment_type='boat'", (order_id,)).fetchone()
     if row is None:
         abort(404)
+    version = request.args.get('version', type=int)
+    if 'version' in request.args and version is None:
+        abort(404)
+    if version is not None:
+        snapshot = db.execute('SELECT pdf,version FROM tuning_repair_contract_versions WHERE order_id=? AND version=?', (order_id,version)).fetchone()
+        if snapshot is None:abort(404)
+    else:
+        snapshot = db.execute('SELECT pdf,version FROM tuning_repair_contract_versions WHERE order_id=? ORDER BY version DESC LIMIT 1', (order_id,)).fetchone()
+    if snapshot is not None:
+        response = app.response_class(snapshot['pdf'], mimetype='application/pdf')
+        response.headers['Content-Disposition'] = f'attachment; filename="Repair-contract-{order_id}-v{snapshot["version"]}.pdf"'
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     values, errors = winter.validate(json.loads(row['data_json']))
     if errors:
         return redirect(url_for('tuning_repair_contract', order_id=order_id))
@@ -13810,6 +13835,7 @@ def _delete_tuning_order_records(db, order_ids):
         except OSError:
             pass
     db.executemany("DELETE FROM tuning_order_ship_tickets WHERE order_id = ?", parameters)
+    db.executemany("DELETE FROM tuning_repair_contract_versions WHERE order_id = ?", parameters)
     db.executemany("DELETE FROM tuning_repair_contracts WHERE order_id = ?", parameters)
     db.executemany("DELETE FROM tuning_winter_parking_contracts WHERE order_id = ?", parameters)
     for table_name in (

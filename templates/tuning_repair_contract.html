@@ -9,11 +9,12 @@
 <main class="winter-contract-page">
   <a href="{{ url_for('edit_tuning_order', order_id=order.id) }}#documents">← Документы заказа №{{ order.id }}</a>
   <h1>Договор подряда</h1>
-  <p>Договор, акт приёма-передачи и смета для лодки текущего заказа. Проверьте подставленные сведения. Если у лодки нет названия, номера или двигателя, укажите это текстом.</p>
+  <p>Договор, акт приёма-передачи и смета для лодки текущего заказа. Все поля необязательны. Проверьте подставленные сведения; после сохранения их можно изменить и создать новую версию. Если у лодки нет названия, номера или двигателя, укажите это текстом.</p>
   {% if errors %}<div class="alert" role="alert"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
   {% for warning in warnings %}<p class="alert" role="status">{{ warning }}</p>{% endfor %}
   {% if notice %}<p class="alert alert-success" role="status">Договор сохранён. PDF готов к скачиванию.</p>{% endif %}
   {% if has_document %}<p><a class="btn" href="{{ url_for('tuning_repair_contract_pdf', order_id=order.id) }}">Скачать PDF договора с приложениями</a></p>{% endif %}
+  {% if versions %}<section class="panel winter-contract-section"><h2>Версии договора</h2><ul>{% for version in versions %}<li><a href="{{ url_for('tuning_repair_contract_pdf', order_id=order.id, version=version.version) }}">Версия {{ version.version }}</a> — {{ version.created_at }}</li>{% endfor %}</ul></section>{% endif %}
   <details class="panel" style="padding:16px"><summary>Исполнитель</summary>
     <p>ООО «Бодрый Боцман», ИНН 7843019417, КПП 784301001, ОГРН 1217800157101.<br>Генеральный директор — Жмаев Даниил Евгеньевич.</p>
     <p class="hint">Реквизиты исполнителя зафиксированы в шаблоне.</p>
@@ -32,7 +33,7 @@
       </div>
     {% endfor %}</div></section>
   {% endfor %}
-  <button type="submit" class="btn">Сохранить и сформировать PDF</button>
+  <button type="submit" class="btn">{{ "Сохранить новую версию" if has_document else "Сохранить и сформировать PDF" }}</button>
   </form>
 </main>
 <script src="{{ url_for('static', filename='loader.js') }}"></script>
