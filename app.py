@@ -12668,6 +12668,8 @@ def tuning_repair_contract(order_id):
         abort(404)
     saved = db.execute("SELECT data_json FROM tuning_repair_contracts WHERE order_id = ?", (order_id,)).fetchone()
     sources, warnings, errors = {}, [], []
+    editor_open = False
+    editor_clauses = []
     if saved:
         values = json.loads(saved['data_json'])
     else:
@@ -12688,7 +12690,14 @@ def tuning_repair_contract(order_id):
                     sources[key] = 'Из договора зимней стоянки этого заказа'
     if request.method == 'POST':
         values, errors = winter.validate(request.form)
-        if not errors:
+        action = request.form.get('action', 'save')
+        editor_open = action in ('edit_clauses', 'refresh_clauses', 'save_editor')
+        if action in ('edit_clauses', 'refresh_clauses') and not errors:
+            items = db.execute("SELECT * FROM tuning_order_items WHERE order_id=? AND status != 'removed' ORDER BY position,id", (order_id,)).fetchall()
+            goods = db.execute('SELECT * FROM tuning_order_products WHERE order_id=? ORDER BY position,id',(order_id,)).fetchall()
+            if action == 'refresh_clauses' or 'custom_clauses' not in values:
+                values['custom_clauses'] = winter.default_clauses(values, order, tuning_payment_terms.read_payment_terms(order), items, goods, _rubles_to_words)
+        if not errors and action not in ('edit_clauses', 'refresh_clauses', 'back_fields'):
             # Generate before committing: unavailable PDF dependencies must not
             # leave a supposedly completed document behind.
             try:
@@ -12728,8 +12737,9 @@ def tuning_repair_contract(order_id):
                     errors.append('Не удалось сохранить договор. Введённые данные сохранены в форме; повторите попытку.')
                 else:
                     return redirect(url_for('tuning_repair_contract', order_id=order_id, saved=1))
+    editor_clauses = values.get('custom_clauses', [])
     response = app.make_response((render_template('tuning_repair_contract.html', order=order, values=values,
-        groups=winter.GROUPS, sources=sources, warnings=warnings, errors=errors,
+        groups=winter.GROUPS, sources=sources, warnings=warnings, errors=errors, editor_open=editor_open, editor_clauses=editor_clauses,
         has_document=bool(saved), notice=bool(request.args.get('saved')), location=winter.LOCATION,
         versions=db.execute('SELECT version,created_at FROM tuning_repair_contract_versions WHERE order_id=? ORDER BY version DESC',(order_id,)).fetchall(), payment_terms_text=_repair_contract_terms(order), active_page='tuning', sub_page='orders'), 400 if errors else 200))
     response.headers['Cache-Control'] = 'no-store'

@@ -1,6 +1,7 @@
 """Order repair contract and handover appendix; boat extraction shared with winter parking."""
 import datetime as dt
 import io
+import json
 import re
 from decimal import Decimal, ROUND_HALF_UP
 from xml.sax.saxutils import escape
@@ -56,6 +57,19 @@ def validate(form):
                 if not number.is_finite() or not 0<number<10000:raise ValueError
                 data[key]=str(number)
             except (ValueError,ArithmeticError):errors.append('Проверьте число: '+label)
+    raw = form.get('clauses_json')
+    if raw is not None or 'custom_clauses' in form:
+        try:
+            clauses = json.loads(raw) if raw is not None else form.get('custom_clauses')
+            if not isinstance(clauses, list) or len(clauses)>100:
+                raise ValueError
+            if any(not isinstance(text,str) or len(text)>12000 for text in clauses):
+                raise ValueError
+            if sum(len(text) for text in clauses)>150000:
+                raise ValueError
+            data['custom_clauses'] = clauses
+        except (ValueError,TypeError):
+            errors.append('Проверьте пункты договора: максимум 100 пунктов, до 12 000 символов каждый.')
     return data,errors
 
 
@@ -68,13 +82,33 @@ def terms_text(terms,total):
     return f'Предоплата {percent}% от общей стоимости заказа: {advance:.2f} руб.. Остаток к оплате: {total-advance:.2f} руб..'
 
 
+def default_clauses(values, order, terms, items, goods, amount_words):
+    v = {key: (value or '________________') for key, value in values.items() if key in FIELDS}
+    work=sum(Decimal(str(i['price'])) for i in items)
+    products=sum(Decimal(str(g['quantity']))*Decimal(str(g['unit_price'])) for g in goods)
+    total=Decimal(str(order['total'])).quantize(Decimal('.01'))
+    clauses=[
+        '1. Заказчик поручает и обязуется принять и оплатить, а Исполнитель принимает на себя и обязуется выполнить работы по комплексному ремонту маломерного судна «'+v['boat_name']+'» марки '+v['boat_model']+', бортовой номер '+v['registration_number']+', длиной '+v['length']+' м, шириной '+v['width']+' м, материал корпуса — '+v['material']+' (далее — Катер).',
+        f'2. Стоимость работ по Смете составляет {work:.2f} руб.. Состав работ указан в Смете (Приложение № 2) и в заказе № {order["id"]} в CRM-системе business.bodrbo.ru.',
+        f'3. Стоимость покупных товаров по Смете составляет {products:.2f} руб.. Общая стоимость заказа с учётом скидок: {total:.2f} руб. ({amount_words(float(total))}). Условия оплаты для всей стоимости заказа: '+terms_text(terms,total),
+        '4. Срок исполнения работ: '+v['term']+'.',
+        '5. Заказчик передаёт Катер свободным от личных вещей. Исполнитель примет меры к сохранению, но не несёт ответственности за личные вещи Заказчика, случайно оставшиеся на Катере.',
+        '6. Гарантия на работы: '+v['warranty']+'.',
+        '7. Производство работ силами Заказчика в помещении Тюнинга не допускается, но Заказчик имеет право посещать Тюнинг по предварительному согласованию с Исполнителем и вести фото- и видеосъёмку.',
+        '8. Исполнитель приложит максимальные профессиональные усилия для наилучшего выполнения работ. При обнаружении необходимости произвести дополнительные работы Исполнитель предварительно согласует с Заказчиком их стоимость и сроки либо получит отказ Заказчика их производить.',
+        '9. Передача Катера Исполнителю для производства работ оформляется Актом приёма-передачи маломерного судна (Приложение № 1). Приложения № 1 и № 2 являются неотъемлемой частью Договора.',
+        '10. Договор составлен в двух экземплярах, имеющих одинаковую юридическую силу, по одному для каждой стороны. Во всём, что не предусмотрено Договором, стороны руководствуются действующим законодательством РФ.',
+    ]
+    return [re.sub(r'^\d+\.\s*', '', text).replace('руб..', 'руб.') for text in clauses]
+
+
 def build_pdf(v,register_fonts,requisites,amount_words,order,terms,items,goods):
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.enums import TA_CENTER,TA_JUSTIFY
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate,Paragraph,Table,TableStyle,PageBreak
     from reportlab.lib import colors
-    v={k:(value or '________________') for k,value in v.items()}
+    v={k:((value or '________________') if k in FIELDS else value) for k,value in v.items()}
     for key in (k for k,(_,kind,_) in FIELDS.items() if kind=='date'):
         if v[key]=='________________':v[key]=''
     register_fonts();buf=io.BytesIO()
@@ -92,21 +126,10 @@ def build_pdf(v,register_fonts,requisites,amount_words,order,terms,items,goods):
     work=sum(Decimal(str(i['price'])) for i in items);products=sum(Decimal(str(g['quantity']))*Decimal(str(g['unit_price'])) for g in goods)
     total=Decimal(str(order['total'])).quantize(Decimal('.01'))
     signatures=[['Заказчик','Исполнитель'],[v['customer_name']+'\n'+customer+'\nАдрес: '+v['customer_address']+'\nТелефон: '+v['phone']+'\n'+v['email']+'\n\n____________ / '+v['customer_name'],'\n'.join(k+': '+value for k,value in requisites)+'\n\n____________ / Д. Е. Жмаев']]
-    clauses=[
-        '1. Заказчик поручает и обязуется принять и оплатить, а Исполнитель принимает на себя и обязуется выполнить работы по комплексному ремонту маломерного судна «'+v['boat_name']+'» марки '+v['boat_model']+', бортовой номер '+v['registration_number']+', длиной '+v['length']+' м, шириной '+v['width']+' м, материал корпуса — '+v['material']+' (далее — Катер).',
-        f'2. Стоимость работ по Смете составляет {work:.2f} руб.. Состав работ указан в Смете (Приложение № 2) и в заказе № {order["id"]} в CRM-системе business.bodrbo.ru.',
-        f'3. Стоимость покупных товаров по Смете составляет {products:.2f} руб.. Общая стоимость заказа с учётом скидок: {total:.2f} руб. ({amount_words(float(total))}). Условия оплаты для всей стоимости заказа: '+terms_text(terms,total),
-        '4. Срок исполнения работ: '+v['term']+'.',
-        '5. Заказчик передаёт Катер свободным от личных вещей. Исполнитель примет меры к сохранению, но не несёт ответственности за личные вещи Заказчика, случайно оставшиеся на Катере.',
-        '6. Гарантия на работы: '+v['warranty']+'.',
-        '7. Производство работ силами Заказчика в помещении Тюнинга не допускается, но Заказчик имеет право посещать Тюнинг по предварительному согласованию с Исполнителем и вести фото- и видеосъёмку.',
-        '8. Исполнитель приложит максимальные профессиональные усилия для наилучшего выполнения работ. При обнаружении необходимости произвести дополнительные работы Исполнитель предварительно согласует с Заказчиком их стоимость и сроки либо получит отказ Заказчика их производить.',
-        '9. Передача Катера Исполнителю для производства работ оформляется Актом приёма-передачи маломерного судна (Приложение № 1). Приложения № 1 и № 2 являются неотъемлемой частью Договора.',
-        '10. Договор составлен в двух экземплярах, имеющих одинаковую юридическую силу, по одному для каждой стороны. Во всём, что не предусмотрено Договором, стороны руководствуются действующим законодательством РФ.',
-    ]
+    clauses = v.get('custom_clauses') if 'custom_clauses' in v else default_clauses(v, order, terms, items, goods, amount_words)
     flow=[p('ДОГОВОР ПОДРЯДА '+ref,title),p('на комплексный ремонт маломерного судна',title),p('Санкт-Петербург, '+date('contract_date')),p(customer+', далее — Заказчик, с одной стороны, и '+winter.EXECUTOR+', далее — Исполнитель, с другой стороны, заключили настоящий договор о нижеследующем.')]
-    flow.extend(p(c) for c in clauses)
-    flow+=[p('11. Реквизиты и подписи сторон'),table(signatures,(87,87)),PageBreak(),p('Приложение № 1 к Договору '+ref),p('АКТ ПРИЁМА-ПЕРЕДАЧИ МАЛОМЕРНОГО СУДНА',title),p('Санкт-Петербург, '+date('handover_date')),p(v['customer_name']+' передал, а ООО «Бодрый Боцман» приняло для производства работ Катер со следующими данными:')]
+    flow.extend(p(str(number)+'. '+text) for number,text in enumerate(clauses,1))
+    flow+=[p(str(len(clauses)+1)+'. Реквизиты и подписи сторон'),table(signatures,(87,87)),PageBreak(),p('Приложение № 1 к Договору '+ref),p('АКТ ПРИЁМА-ПЕРЕДАЧИ МАЛОМЕРНОГО СУДНА',title),p('Санкт-Петербург, '+date('handover_date')),p(v['customer_name']+' передал, а ООО «Бодрый Боцман» приняло для производства работ Катер со следующими данными:')]
     keys=['boat_name','boat_model','registration_number','hull_number','year','country','registry','material','length','width','mass','engine','navigation','owner','registration_dates']
     flow+=[table([(FIELDS[k][0],v[k]) for k in keys]),p('2. Комплектация и имущество: '+v['equipment']),p('3. Состояние Катера и фиксация состояния: '+v['condition']),p('4. Дополнительные замечания: '+v['remarks']),p('5. Катер передан свободным от личных вещей, за исключением перечисленных в пункте 2 настоящего Акта.'),p('6. Стороны подтверждают приём-передачу Катера на указанных в настоящем Акте условиях.'),p('7. Настоящий Акт является Приложением № 1 к Договору '+ref+' и составлен в двух экземплярах, по одному для каждой стороны.'),table([['Заказчик (передал)','Исполнитель (принял)'],[v['customer_name']+'\n____________','ООО «Бодрый Боцман»\n____________ / Д. Е. Жмаев']],(87,87))]
     doc.build(flow);return buf.getvalue()

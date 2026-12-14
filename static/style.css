@@ -13162,3 +13162,8 @@ button.partner-open-price-save svg {
 .winter-contract-grid input,.winter-contract-grid textarea{width:100%;box-sizing:border-box;}
 .winter-contract-grid small{display:block;margin-top:5px;}
 @media(max-width:600px){.winter-contract-page{padding:16px;margin:12px auto;}.winter-contract-grid{grid-template-columns:1fr;}}
+
+.contract-clause-row{padding:16px 0;border-bottom:1px solid var(--line,#d6dfe3)}
+.contract-clause-row label{display:block;font-weight:700;margin-bottom:8px}
+.contract-clause-row textarea{display:block;width:100%;box-sizing:border-box;min-height:110px;resize:vertical;line-height:1.55}
+.contract-clause-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}

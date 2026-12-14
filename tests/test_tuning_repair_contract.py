@@ -86,3 +86,59 @@ class RepairContractTests(TuningShipTicketTests):
         self.client.post(f'/tuning/delete/{self.order_id}')
         with appmod.app.app_context():
             self.assertIsNone(appmod.get_db().execute('SELECT 1 FROM tuning_repair_contract_versions WHERE order_id=?',(self.order_id,)).fetchone())
+
+    def test_editor_preview_populates_fields_without_saving_version(self):
+        import re
+        self.seed();url=f'/tuning/{self.order_id}/repair-contract'
+        data=self.values();data['action']='edit_clauses'
+        response=self.client.post(url,data=data);self.assertEqual(response.status_code,200)
+        text=response.get_data(as_text=True)
+        clauses=json.loads(re.search(r'<script id="contract-clause-data" type="application/json">(.*?)</script>',text,re.S).group(1))
+        self.assertEqual(len(clauses),10);self.assertIn(data['boat_model'],clauses[0])
+        self.assertFalse(clauses[0].startswith('1.'))
+        self.assertEqual(self.client.get(url+'.pdf').status_code,404)
+        Path('/private/tmp/contract-editor-preview.html').write_text(text)
+
+    def test_custom_clauses_are_numbered_saved_and_versioned(self):
+        self.seed();url=f'/tuning/{self.order_id}/repair-contract';data=self.values()
+        data.update(action='save_editor',clauses_json=json.dumps(['Первый изменённый пункт','Новый пункт договора','Последний пункт']))
+        self.assertEqual(self.client.post(url,data=data).status_code,302)
+        pdf=self.client.get(url+'.pdf?version=1').data
+        import fitz
+        with fitz.open(stream=pdf,filetype='pdf') as doc:text='\n'.join(p.get_text() for p in doc)
+        self.assertIn('1. Первый изменённый пункт',text)
+        self.assertIn('2. Новый пункт договора',text)
+        self.assertIn('4. Реквизиты и подписи сторон',text)
+        Path('/private/tmp/repair-custom-editor.pdf').write_bytes(pdf)
+        data['clauses_json']=json.dumps(['Новый пункт договора','Первый изменённый пункт'])
+        self.assertEqual(self.client.post(url,data=data).status_code,302)
+        self.assertEqual(pdf,self.client.get(url+'.pdf?version=1').data)
+        with appmod.app.app_context():
+            record=appmod.get_db().execute('SELECT data_json FROM tuning_repair_contracts WHERE order_id=?',(self.order_id,)).fetchone()
+            self.assertEqual(json.loads(record['data_json'])['custom_clauses'],['Новый пункт договора','Первый изменённый пункт'])
+
+    def test_refresh_and_back_keep_fields_and_do_not_create_versions(self):
+        import re
+        self.seed();url=f'/tuning/{self.order_id}/repair-contract';data=self.values()
+        data.update(action='back_fields',clauses_json=json.dumps(['Ручная редакция']))
+        response=self.client.post(url,data=data)
+        self.assertEqual(response.status_code,200);self.assertIn('Перейти к редактору пунктов',response.get_data(as_text=True))
+        data.update(action='refresh_clauses',boat_model='Другая модель')
+        response=self.client.post(url,data=data);text=response.get_data(as_text=True)
+        clauses=json.loads(re.search(r'<script id="contract-clause-data" type="application/json">(.*?)</script>',text,re.S).group(1))
+        self.assertIn('Другая модель',clauses[0]);self.assertNotIn('Ручная редакция',clauses)
+        self.assertEqual(self.client.get(url+'.pdf').status_code,404)
+
+    def test_invalid_editor_payload_is_rejected(self):
+        url=f'/tuning/{self.order_id}/repair-contract'
+        for payload in ['{bad','{}','[null]',json.dumps(['x']*101),json.dumps(['x'*12001])]:
+            response=self.client.post(url,data={'action':'save_editor','clauses_json':payload})
+            self.assertEqual(response.status_code,400)
+        self.assertEqual(self.client.get(url+'.pdf').status_code,404)
+
+    def test_empty_custom_editor_is_valid(self):
+        url=f'/tuning/{self.order_id}/repair-contract'
+        self.assertEqual(self.client.post(url,data={'action':'save_editor','clauses_json':'[]'}).status_code,302)
+        import fitz
+        with fitz.open(stream=self.client.get(url+'.pdf').data,filetype='pdf') as doc:text='\n'.join(p.get_text() for p in doc)
+        self.assertIn('1. Реквизиты и подписи сторон',text)

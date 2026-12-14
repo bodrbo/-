@@ -20,6 +20,22 @@
     <p class="hint">Реквизиты исполнителя зафиксированы в шаблоне.</p>
   </details>
   <section class="panel winter-contract-section"><h2>Условия оплаты из заказа</h2><p style="white-space:pre-line">{{ payment_terms_text }}</p><p class="hint">Изменяются в поле «Условия» заказа. Работы и покупные товары сметы берутся из текущего заказа при формировании PDF.</p></section><form method="post" autocomplete="off">
+  {% if editor_open %}
+    {% for title, fields in groups %}{% for key, label, kind, required in fields %}<input type="hidden" name="{{ key }}" value="{{ values.get(key, '') }}">{% endfor %}{% endfor %}
+    <section class="panel winter-contract-section">
+      <h2>2. Редактор пунктов договора</h2>
+      <p>Меняйте текст, добавляйте, удаляйте и перемещайте пункты. Номера пунктов и раздела с подписями пересчитываются автоматически.</p>
+      <p class="hint">В редактор подставлены данные полей и заказа. После изменения исходных данных можно заново заполнить пункты кнопкой ниже. Смета и акт формируются из заказа и полей, а текст пунктов сохраняется в вашей редакции.</p>
+      <div id="contract-clause-editor"></div>
+      <input type="hidden" name="clauses_json" id="contract-clauses-json">
+      <button type="button" class="btn-secondary" id="contract-clause-add">Добавить пункт</button>
+      <p id="contract-signatures-number" role="status"></p>
+    </section>
+    <button type="submit" name="action" value="back_fields" class="btn-secondary">Назад к полям</button>
+    <button type="submit" name="action" value="refresh_clauses" class="btn-secondary" onclick="return confirm('Заменить отредактированные пункты текстом из текущих полей и заказа?');">Заново заполнить пункты из полей</button>
+    <button type="submit" name="action" value="save_editor" class="btn">Сохранить новую версию PDF</button>
+  {% else %}
+  {% if 'custom_clauses' in values %}<input type="hidden" name="clauses_json" value="{{ values.custom_clauses|tojson|forceescape }}">{% endif %}
   {% for title, fields in groups %}
     <section class="panel winter-contract-section"><h2>{{ title }}</h2><div class="winter-contract-grid">
     {% for key, label, kind, required in fields %}
@@ -33,8 +49,11 @@
       </div>
     {% endfor %}</div></section>
   {% endfor %}
-  <button type="submit" class="btn">{{ "Сохранить новую версию" if has_document else "Сохранить и сформировать PDF" }}</button>
+  <button type="submit" name="action" value="edit_clauses" class="btn">Перейти к редактору пунктов</button>
+  <button type="submit" name="action" value="save" class="btn-secondary">{{ "Сохранить новую версию" if has_document else "Сохранить и сформировать PDF" }}</button>
+  {% endif %}
   </form>
 </main>
+{% if editor_open %}<script id="contract-clause-data" type="application/json">{{ editor_clauses|tojson }}</script><script src="{{ url_for('static', filename='tuning-contract-editor.js') }}" defer></script>{% endif %}
 <script src="{{ url_for('static', filename='loader.js') }}"></script>
 </body></html>
