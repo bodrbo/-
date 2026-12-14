@@ -142,3 +142,37 @@ class RepairContractTests(TuningShipTicketTests):
         import fitz
         with fitz.open(stream=self.client.get(url+'.pdf').data,filetype='pdf') as doc:text='\n'.join(p.get_text() for p in doc)
         self.assertIn('1. Реквизиты и подписи сторон',text)
+
+    def test_clause_photos_saved_in_pdf_and_old_version_unchanged(self):
+        import base64, io, fitz
+        from PIL import Image
+        import os
+        image = io.BytesIO(); Image.frombytes('RGB',(600,400),os.urandom(600*400*3)).save(image,format='PNG')
+        photo = 'data:image/png;base64,' + base64.b64encode(image.getvalue()).decode('ascii')
+        self.seed(); url=f'/tuning/{self.order_id}/repair-contract'; data=self.values()
+        data.update(action='save_editor',clauses_json=json.dumps(['Пункт с фото','Без фото']),photos_json=json.dumps([[photo],[]]))
+        self.assertEqual(self.client.post(url,data=data).status_code,302)
+        first=self.client.get(url+'.pdf?version=1').data
+        with fitz.open(stream=first,filetype='pdf') as doc:
+            self.assertEqual(len(doc[0].get_images()),1)
+        with appmod.app.app_context():
+            record=appmod.get_db().execute('SELECT data_json FROM tuning_repair_contracts WHERE order_id=?',(self.order_id,)).fetchone()
+            saved=json.loads(record['data_json'])
+        self.assertTrue(saved['clause_photos'][0][0].startswith('data:image/jpeg;base64,'))
+        saved.update(action='back_fields',clauses_json=json.dumps(saved['custom_clauses']),photos_json=json.dumps(saved['clause_photos']))
+        response=self.client.post(url,data=saved)
+        self.assertEqual(response.status_code,200)
+        self.assertIn(b'name="photos_json"',response.data)
+        data['photos_json']='[[],[]]'
+        self.assertEqual(self.client.post(url,data=data).status_code,302)
+        second=self.client.get(url+'.pdf?version=2').data
+        with fitz.open(stream=second,filetype='pdf') as doc:self.assertEqual(len(doc[0].get_images()),0)
+        self.assertEqual(first,self.client.get(url+'.pdf?version=1').data)
+
+    def test_invalid_clause_photos_rejected_without_saving(self):
+        self.seed(); url=f'/tuning/{self.order_id}/repair-contract'
+        for photos in ('null','{}','[]','[["https://example.com/image.jpg"]]','[["data:image/png;base64,YmFk"]]','[[1]]','[["x"]]*6'):
+            response=self.client.post(url,data={'action':'save_editor','clauses_json':'["Пункт"]','photos_json':photos})
+            self.assertEqual(response.status_code,400,photos)
+        with appmod.app.app_context():
+            self.assertIsNone(appmod.get_db().execute('SELECT 1 FROM tuning_repair_contract_versions WHERE order_id=?',(self.order_id,)).fetchone())

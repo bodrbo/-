@@ -28,13 +28,16 @@
       <p class="hint">В редактор подставлены данные полей и заказа. После изменения исходных данных можно заново заполнить пункты кнопкой ниже. Смета и акт формируются из заказа и полей, а текст пунктов сохраняется в вашей редакции.</p>
       <div id="contract-clause-editor"></div>
       <input type="hidden" name="clauses_json" id="contract-clauses-json">
+      <input type="hidden" name="photos_json" id="contract-photos-json">
+      <p class="hint">К каждому пункту можно прикрепить до 5 фотографий (JPEG, PNG, WebP до 3 МБ), всего до 30. Они войдут в PDF под текстом пункта.</p>
       <button type="button" class="btn-secondary" id="contract-clause-add">Добавить пункт</button>
       <p id="contract-signatures-number" role="status"></p>
     </section>
     <button type="submit" name="action" value="back_fields" class="btn-secondary">Назад к полям</button>
-    <button type="submit" name="action" value="refresh_clauses" class="btn-secondary" onclick="return confirm('Заменить отредактированные пункты текстом из текущих полей и заказа?');">Заново заполнить пункты из полей</button>
+    <button type="submit" name="action" value="refresh_clauses" class="btn-secondary" onclick="return confirm('Заменить отредактированные пункты текстом из текущих полей и заказа? Прикреплённые фотографии будут убраны из новой редакции.');">Заново заполнить пункты из полей</button>
     <button type="submit" name="action" value="save_editor" class="btn">Сохранить новую версию PDF</button>
   {% else %}
+  {% if 'clause_photos' in values %}<input type="hidden" name="photos_json" value="{{ values.clause_photos|tojson|forceescape }}">{% endif %}
   {% if 'custom_clauses' in values %}<input type="hidden" name="clauses_json" value="{{ values.custom_clauses|tojson|forceescape }}">{% endif %}
   {% for title, fields in groups %}
     <section class="panel winter-contract-section"><h2>{{ title }}</h2><div class="winter-contract-grid">
@@ -54,6 +57,6 @@
   {% endif %}
   </form>
 </main>
-{% if editor_open %}<script id="contract-clause-data" type="application/json">{{ editor_clauses|tojson }}</script><script src="{{ url_for('static', filename='tuning-contract-editor.js') }}" defer></script>{% endif %}
+{% if editor_open %}<script id="contract-photo-data" type="application/json">{{ values.get('clause_photos', [])|tojson }}</script><script id="contract-clause-data" type="application/json">{{ editor_clauses|tojson }}</script><script src="{{ url_for('static', filename='tuning-contract-editor.js') }}" defer></script>{% endif %}
 <script src="{{ url_for('static', filename='loader.js') }}"></script>
 </body></html>

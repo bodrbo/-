@@ -2,6 +2,8 @@
 import datetime as dt
 import io
 import json
+import base64
+import warnings
 import re
 from decimal import Decimal, ROUND_HALF_UP
 from xml.sax.saxutils import escape
@@ -41,6 +43,32 @@ def prefill(*args):
     return {k:values.get(k,'') for k in FIELDS},sources,warnings
 
 
+def normalize_photo(photo):
+    """Store only decoded, resized JPEG pixels; never accept paths or remote URLs."""
+    from PIL import Image, ImageOps
+    if not isinstance(photo, str) or len(photo) > 4200000 or not photo.startswith(('data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,')):
+        raise ValueError('Допустимы фотографии JPEG, PNG или WebP до 3 МБ.')
+    try:
+        raw = base64.b64decode(photo.split(',', 1)[1], validate=True)
+        if len(raw) > 3 * 1024 * 1024: raise ValueError()
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(raw)) as image:
+                if image.width * image.height > 20000000: raise ValueError()
+                image = ImageOps.exif_transpose(image)
+                image.thumbnail((1600, 1600))
+                result = Image.new('RGB', image.size, 'white')
+                if image.mode in ('RGBA', 'LA'):
+                    result.paste(image, mask=image.getchannel('A'))
+                else:
+                    result.paste(image.convert('RGB'))
+                output = io.BytesIO()
+                result.save(output, format='JPEG', quality=85)
+        return 'data:image/jpeg;base64,' + base64.b64encode(output.getvalue()).decode('ascii')
+    except Exception as error:
+        raise ValueError('Не удалось прочитать фотографию. Используйте JPEG, PNG или WebP до 3 МБ.') from error
+
+
 def validate(form):
     data={k:str(form.get(k,'')).strip() for k in FIELDS}
     errors=[]
@@ -70,6 +98,17 @@ def validate(form):
             data['custom_clauses'] = clauses
         except (ValueError,TypeError):
             errors.append('Проверьте пункты договора: максимум 100 пунктов, до 12 000 символов каждый.')
+    raw_photos = form.get('photos_json')
+    if raw_photos is not None or 'clause_photos' in form:
+        try:
+            if raw_photos is not None and len(raw_photos) > 20000000: raise ValueError()
+            photos = json.loads(raw_photos) if raw_photos is not None else form.get('clause_photos')
+            if not isinstance(photos, list) or len(photos) != len(data.get('custom_clauses', [])): raise ValueError()
+            if any(not isinstance(group, list) or len(group) > 5 for group in photos): raise ValueError()
+            if sum(len(group) for group in photos) > 30: raise ValueError()
+            data['clause_photos'] = [[normalize_photo(photo) for photo in group] for group in photos]
+        except (ValueError, TypeError):
+            errors.append('Проверьте фотографии: JPEG, PNG или WebP до 3 МБ; до 5 на пункт и 30 на договор.')
     return data,errors
 
 
@@ -106,7 +145,7 @@ def build_pdf(v,register_fonts,requisites,amount_words,order,terms,items,goods):
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.enums import TA_CENTER,TA_JUSTIFY
     from reportlab.lib.units import mm
-    from reportlab.platypus import SimpleDocTemplate,Paragraph,Table,TableStyle,PageBreak
+    from reportlab.platypus import SimpleDocTemplate,Paragraph,Table,TableStyle,PageBreak,Image as PDFImage,Spacer
     from reportlab.lib import colors
     v={k:((value or '________________') if k in FIELDS else value) for k,value in v.items()}
     for key in (k for k,(_,kind,_) in FIELDS.items() if kind=='date'):
@@ -128,7 +167,16 @@ def build_pdf(v,register_fonts,requisites,amount_words,order,terms,items,goods):
     signatures=[['Заказчик','Исполнитель'],[v['customer_name']+'\n'+customer+'\nАдрес: '+v['customer_address']+'\nТелефон: '+v['phone']+'\n'+v['email']+'\n\n____________ / '+v['customer_name'],'\n'.join(k+': '+value for k,value in requisites)+'\n\n____________ / Д. Е. Жмаев']]
     clauses = v.get('custom_clauses') if 'custom_clauses' in v else default_clauses(v, order, terms, items, goods, amount_words)
     flow=[p('ДОГОВОР ПОДРЯДА '+ref,title),p('на комплексный ремонт маломерного судна',title),p('Санкт-Петербург, '+date('contract_date')),p(customer+', далее — Заказчик, с одной стороны, и '+winter.EXECUTOR+', далее — Исполнитель, с другой стороны, заключили настоящий договор о нижеследующем.')]
-    flow.extend(p(str(number)+'. '+text) for number,text in enumerate(clauses,1))
+    for number, text in enumerate(clauses, 1):
+        flow.append(p(str(number)+'. '+text))
+        photos = v.get('clause_photos', [])
+        for photo in photos[number-1] if number <= len(photos) else []:
+            picture = PDFImage(io.BytesIO(base64.b64decode(photo.split(',', 1)[1])))
+            scale = min(80*mm/picture.imageWidth, 65*mm/picture.imageHeight, 1)
+            picture.drawWidth = picture.imageWidth*scale
+            picture.drawHeight = picture.imageHeight*scale
+            picture.hAlign = 'LEFT'
+            flow.extend([picture, Spacer(1, 3*mm)])
     flow+=[p(str(len(clauses)+1)+'. Реквизиты и подписи сторон'),table(signatures,(87,87)),PageBreak(),p('Приложение № 1 к Договору '+ref),p('АКТ ПРИЁМА-ПЕРЕДАЧИ МАЛОМЕРНОГО СУДНА',title),p('Санкт-Петербург, '+date('handover_date')),p(v['customer_name']+' передал, а ООО «Бодрый Боцман» приняло для производства работ Катер со следующими данными:')]
     keys=['boat_name','boat_model','registration_number','hull_number','year','country','registry','material','length','width','mass','engine','navigation','owner','registration_dates']
     flow+=[table([(FIELDS[k][0],v[k]) for k in keys]),p('2. Комплектация и имущество: '+v['equipment']),p('3. Состояние Катера и фиксация состояния: '+v['condition']),p('4. Дополнительные замечания: '+v['remarks']),p('5. Катер передан свободным от личных вещей, за исключением перечисленных в пункте 2 настоящего Акта.'),p('6. Стороны подтверждают приём-передачу Катера на указанных в настоящем Акте условиях.'),p('7. Настоящий Акт является Приложением № 1 к Договору '+ref+' и составлен в двух экземплярах, по одному для каждой стороны.'),table([['Заказчик (передал)','Исполнитель (принял)'],[v['customer_name']+'\n____________','ООО «Бодрый Боцман»\n____________ / Д. Е. Жмаев']],(87,87))]

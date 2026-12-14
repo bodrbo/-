@@ -12659,6 +12659,8 @@ def _build_repair_contract_pdf(values, order_id):
 @app.route("/tuning/<int:order_id>/repair-contract", methods=["GET", "POST"])
 @admin_login_required
 def tuning_repair_contract(order_id):
+    # Embedded clause images exceed Werkzeug's default text-field limit.
+    request.max_form_memory_size = 24 * 1024 * 1024
     from modules import tuning_repair_contract as winter
     db = get_db()
     order = db.execute("SELECT * FROM tuning_orders WHERE id = ?", (order_id,)).fetchone()
@@ -12697,6 +12699,7 @@ def tuning_repair_contract(order_id):
             goods = db.execute('SELECT * FROM tuning_order_products WHERE order_id=? ORDER BY position,id',(order_id,)).fetchall()
             if action == 'refresh_clauses' or 'custom_clauses' not in values:
                 values['custom_clauses'] = winter.default_clauses(values, order, tuning_payment_terms.read_payment_terms(order), items, goods, _rubles_to_words)
+                values['clause_photos'] = [[] for clause in values['custom_clauses']]
         if not errors and action not in ('edit_clauses', 'refresh_clauses', 'back_fields'):
             # Generate before committing: unavailable PDF dependencies must not
             # leave a supposedly completed document behind.
