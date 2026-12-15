@@ -22363,18 +22363,15 @@ def analytics_index():
 @admin_login_required
 def analytics_summary():
     from modules.analytics.summary import DIRECTIONS, ledger, aggregate
+    from modules.analytics.periods import parse_period, time_series
 
     today = dt.date.today()
     try:
-        year = int(request.args.get("year", today.year))
-        month_raw = request.args.get("month", str(today.month))
-        month = None if month_raw == "all" else int(month_raw)
-        if not 1900 <= year <= 9998 or (month is not None and not 1 <= month <= 12):
-            raise ValueError()
-    except (ValueError, TypeError):
-        abort(400)
-    start = dt.date(year, month or 1, 1)
-    end = dt.date(year + 1, 1, 1) if month in (None, 12) else dt.date(year, month + 1, 1)
+        period = parse_period(request.args, today)
+    except (ValueError, TypeError, OverflowError):
+        abort(400, description="Укажите корректный месяц или период: дата начала должна быть не позже даты окончания.")
+    year, month = period["year"], period["month"]
+    start, end = period["start"], period["end"]
     allowed = set(DIRECTIONS)
     if session.get("demo_tenant_id"):
         modules = set((session.get("demo_tenant_modules") or "").split(","))
@@ -22388,8 +22385,15 @@ def analytics_summary():
     totals = aggregate(records, selected)
 
     def summary_link(**overrides):
-        params = dict(year=year, month=month or "all", filtered="1", dir=sorted(selected))
+        params = dict(mode=period["mode"], filtered="1", dir=sorted(selected))
+        if period["mode"] == "range":
+            params.update(date_from=period["date_from"], date_to=period["date_to"])
+        else:
+            params.update(year=year, month=month or "all")
         params.update(overrides)
+        if params["mode"] == "range":
+            params.pop("year", None)
+            params.pop("month", None)
         return url_for("analytics_summary", **params)
 
     detail = request.args.get("detail")
@@ -22423,7 +22427,9 @@ def analytics_summary():
     return render_template("analytics_summary.html", active_page="analytics", sub_page="summary",
                            year=year, month=month, years=sorted(years, reverse=True),
                            months=MONTHS_NOM, selected=selected, available={k: v for k, v in DIRECTIONS.items() if k in allowed},
-                           totals=totals, summary_link=summary_link, detail=detail,
+                           totals=totals, period=period,
+                           trends=time_series(records, start, end, selected) if period["show_trends"] else None,
+                           summary_link=summary_link, detail=detail,
                            detail_rows=details[(page-1)*50:page*50], detail_count=len(details),
                            detail_total=sum(((-r["amount"] if detail == "profit" and r["kind"] == "expense" else r["amount"]) for r in details), 0),
                            detail_business=direction, detail_category=category, page=page, pages=pages)

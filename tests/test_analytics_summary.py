@@ -164,7 +164,89 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(contexts[-1]['detail_total'], 700)
         self.assertEqual(contexts[-1]['detail_count'], 2)
 
+    def test_range_includes_last_day_and_preserves_filters_in_links(self):
+        self.bank(1, 100, project=10, date='2026-11-30T12:00:00Z')
+        self.bank(2, 200, project=10, date='2026-12-02T23:59:59Z')
+        self.bank(3, 900, project=10, date='2026-12-03')
+        self.bank(4, 800, date='2026-12-01')
+        contexts = []
+        def capture(sender, template, context, **extra):
+            contexts.append(context)
+        with template_rendered.connected_to(capture, application.app):
+            response = self.client.get('/analytics/summary?mode=range&date_from=2026-11-30&date_to=2026-12-02&filtered=1&dir=tuning&detail=income')
+        self.assertEqual(response.status_code, 200)
+        ctx = contexts[-1]
+        self.assertEqual(ctx['totals']['income'], 300)
+        self.assertEqual(ctx['detail_total'], 300)
+        self.assertEqual(ctx['trends']['income']['series'][0]['amounts'], [100, 0, 200])
+        html = response.get_data(as_text=True)
+        self.assertIn('Динамика доходов', html)
+        self.assertIn('Динамика расходов', html)
+        self.assertNotIn('summary-donut', html)
+        self.assertIn('date_from=2026-11-30', html)
+        self.assertIn('date_to=2026-12-02', html)
+        self.assertIn('dir=tuning', html)
+        self.assertIn('<details class="panel tuning-orders-filter summary-filters" id="summary-filters">', html)
+
+    def test_month_uses_donuts_and_year_uses_monthly_trends(self):
+        self.bank(1, 100, project=10)
+        month = self.client.get('/analytics/summary?year=2026&month=12').get_data(as_text=True)
+        self.assertIn('summary-donut', month)
+        self.assertNotIn('Динамика доходов', month)
+        contexts = []
+        def capture(sender, template, context, **extra):
+            contexts.append(context)
+        with template_rendered.connected_to(capture, application.app):
+            response = self.client.get('/analytics/summary?year=2026&month=all')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(contexts[-1]['trends']['income']['buckets']), 12)
+        self.assertIn('По месяцам', response.get_data(as_text=True))
+
+    def test_range_rejects_reversed_invalid_or_missing_dates(self):
+        for query in ('date_from=2026-12-02&date_to=2026-12-01',
+                      'date_from=2026-02-30&date_to=2026-12-01',
+                      'date_from=2026-12-01', 'date_to=2026-12-01',
+                      'date_from=1899-12-01&date_to=2026-12-01'):
+            self.assertEqual(self.client.get('/analytics/summary?mode=range&'+query).status_code, 400)
+
     def test_requires_admin(self):
         self.admin_patch.stop()
         self.assertEqual(self.client.get('/analytics/summary').status_code, 302)
         self.admin_patch.start()
+
+
+class TimeSeriesTests(unittest.TestCase):
+    def test_month_edges_negative_adjustments_and_reconciliation(self):
+        from modules.analytics.periods import parse_period, time_series
+        import datetime as dt
+        from decimal import Decimal
+        period = parse_period({'mode': 'range', 'date_from': '2025-12-20', 'date_to': '2026-03-10'}, dt.date(2026, 12, 15))
+        records = [dict(date=date, kind=kind, direction=direction, amount=Decimal(amount))
+                   for date, kind, direction, amount in (
+                       ('2025-12-20', 'income', 'tuning', '100'),
+                       ('2026-01-31', 'income', 'tuning', '-20'),
+                       ('2026-02-28', 'expense', 'dealer', '30'),
+                       ('2026-03-10', 'income', 'dealer', '200'))]
+        charts = time_series(records, period['start'], period['end'], {'tuning', 'dealer'})
+        totals = aggregate([dict(r, category='Прочее') for r in records], {'tuning', 'dealer'})
+        self.assertEqual(charts['income']['caption'], 'По месяцам')
+        self.assertEqual(charts['income']['buckets'][0]['date_from'], '2025-12-20')
+        self.assertEqual(charts['income']['buckets'][-1]['date_to'], '2026-03-10')
+        self.assertEqual(charts['income']['series'][0]['amounts'], [100, -20, 0, 0])
+        for kind in ('income', 'expense'):
+            self.assertEqual(sum(line['total'] for line in charts[kind]['series']), totals[kind])
+            self.assertTrue(all(24 <= point['y'] <= 244 for line in charts[kind]['series'] for point in line['points']))
+
+    def test_leap_day_single_day_empty_selection_and_long_period(self):
+        from modules.analytics.periods import parse_period, time_series
+        import datetime as dt
+        for date_from, date_to, expected, caption in (
+                ('2024-02-28', '2024-03-01', 3, 'По дням'),
+                ('2026-12-15', '2026-12-15', 1, 'По дням'),
+                ('2020-06-05', '2026-12-15', 7, 'По годам')):
+            p = parse_period({'mode': 'range', 'date_from': date_from, 'date_to': date_to}, dt.date.today())
+            c = time_series([], p['start'], p['end'], set())['income']
+            self.assertEqual(len(c['buckets']), expected)
+            self.assertEqual(c['caption'], caption)
+            self.assertFalse(c['has_data'])
+            self.assertEqual(c['series'], [])

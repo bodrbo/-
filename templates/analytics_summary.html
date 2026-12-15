@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Боцман">
-<link rel="stylesheet" href="{{ url_for('static', filename='analytics-summary.css', v='2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='analytics-summary.css', v='3') }}">
 </head>
 <body>
 
@@ -71,21 +71,35 @@
 <main class="wrap summary-page">
 
   {% include '_analytics_subnav.html' %}
-  <section class="panel summary-filters">
-    <h2>Сводка</h2>
-    <form method="get" action="{{ url_for('analytics_summary') }}">
+  <details class="panel tuning-orders-filter summary-filters" id="summary-filters">
+    <summary>
+      <span class="tuning-orders-filter-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 5h14M5.5 10h9M8 15h4"/></svg></span>
+      <span class="tuning-orders-filter-title">Фильтры</span>
+      <span class="tuning-orders-filter-state">{% if period.mode == 'range' %}{{ period.start.strftime('%d.%m.%Y') }} — {{ period.date_to[8:10] }}.{{ period.date_to[5:7] }}.{{ period.date_to[:4] }}{% else %}{{ (months[month-1]|capitalize) if month else 'Весь год' }} {{ year }}{% endif %} · направлений: {{ selected|length }}</span>
+      <span class="tuning-orders-filter-chevron" aria-hidden="true"></span>
+    </summary>
+    <form method="get" action="{{ url_for('analytics_summary') }}" class="summary-filter-form">
       <input type="hidden" name="filtered" value="1">
       <div class="summary-period">
-        <label>Год<select name="year">{% for y in years %}<option value="{{ y }}"{{ ' selected' if y == year }}>{{ y }}</option>{% endfor %}</select></label>
-        <label>Месяц<select name="month"><option value="all"{{ ' selected' if not month }}>Весь год</option>{% for name in months %}<option value="{{ loop.index }}"{{ ' selected' if loop.index == month }}>{{ name|capitalize }}</option>{% endfor %}</select></label>
-        <button type="submit" class="btn-primary">Показать</button>
+        <label>Показать за<select name="mode" id="summary-period-mode"><option value="month"{{ ' selected' if period.mode == 'month' }}>Месяц / год</option><option value="range"{{ ' selected' if period.mode == 'range' }}>Период</option></select></label>
+        <div class="summary-date-fields" data-period-fields="month"{{ ' hidden' if period.mode == 'range' }}>
+          <label>Год<select name="year"{{ ' disabled' if period.mode == 'range' }}>{% for y in years %}<option value="{{ y }}"{{ ' selected' if y == year }}>{{ y }}</option>{% endfor %}</select></label>
+          <label>Месяц<select name="month"{{ ' disabled' if period.mode == 'range' }}><option value="all"{{ ' selected' if not month }}>Весь год</option>{% for name in months %}<option value="{{ loop.index }}"{{ ' selected' if loop.index == month }}>{{ name|capitalize }}</option>{% endfor %}</select></label>
+        </div>
+        <div class="summary-date-fields" data-period-fields="range"{{ ' hidden' if period.mode != 'range' }}>
+          <label>С даты<input type="date" name="date_from" value="{{ period.date_from }}" min="1900-01-01" max="9998-12-31" required{{ ' disabled' if period.mode != 'range' }}></label>
+          <label>По дату<input type="date" name="date_to" value="{{ period.date_to }}" min="1900-01-01" max="9998-12-31" required{{ ' disabled' if period.mode != 'range' }}></label>
+        </div>
+        <button type="submit" class="btn-primary">Применить</button>
+        <a href="{{ url_for('analytics_summary') }}" class="btn-secondary">Сбросить</a>
       </div>
       <fieldset class="summary-switches"><legend>Направления</legend>
         {% for key, label in available.items() %}<label><input type="checkbox" name="dir" value="{{ key }}"{{ ' checked' if key in selected }}> {{ label }}</label>{% endfor %}
       </fieldset>
+      <p class="hint">Обе даты входят в период. Общие операции можно отключить отдельно.</p>
+      <noscript><p>Для переключения между месяцем и периодом включите JavaScript.</p></noscript>
     </form>
-    <p class="hint">Период: {{ (months[month-1]|capitalize) if month else 'Весь год' }} {{ year }}. Общие операции учитываются отдельно и тоже могут быть отключены.</p>
-  </section>
+  </details>
   <p class="hint summary-accounting-note">Банковские операции и платежи по заказам учитываются отдельными записями. Если одни деньги внесены в оба источника, итог может содержать повтор. <a href="#summary-method">Как считаются показатели</a></p>
   <div class="totals-grid summary-metrics">
     <a class="panel total-card" href="{{ summary_link(detail='income') }}#summary-details"><span class="k">Общая выручка</span><span class="v">{{ totals.income|money }} ₽</span><span class="hint">Расшифровать доходы →</span></a>
@@ -100,9 +114,15 @@
       {% else %}<tr><td colspan="4">Выберите хотя бы одно направление.</td></tr>{% endfor %}
       </tbody><tfoot><tr><th>Итого</th><th>{{ totals.income|money }} ₽</th><th>{{ totals.expense|money }} ₽</th><th>{{ totals.profit|money }} ₽</th></tr></tfoot></table></div>
     </section>
+    {% if period.show_trends %}
+    {% from '_analytics_summary_trend.html' import summary_trend with context %}
+    {{ summary_trend('Динамика доходов', 'income', trends.income) }}
+    {{ summary_trend('Динамика расходов', 'expense', trends.expense) }}
+    {% else %}
     {% from '_analytics_summary_chart.html' import summary_chart with context %}
     {{ summary_chart('Структура доходов', 'Доходы', totals.income, totals.income_segments, 'income') }}
     {{ summary_chart('Структура расходов', 'Расходы', totals.expense, totals.categories, 'expense') }}
+    {% endif %}
   </div>
   {% if detail %}
   <section class="panel" id="summary-details">
@@ -124,5 +144,6 @@
   </section>
 </main>
 <script src="{{ url_for('static', filename='loader.js') }}"></script>
+<script src="{{ url_for('static', filename='analytics-summary.js') }}"></script>
 </body>
 </html>

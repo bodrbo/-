@@ -1,0 +1,31 @@
+{% macro summary_trend(title, kind, chart) %}
+<section class="panel summary-trend-panel">
+  <h2>{{ title }}</h2>
+  <p class="hint">{{ chart.caption }} · суммы за каждый интервал, ₽</p>
+  {% if chart.has_data %}
+  <div class="summary-trend-scroll">
+    <svg class="summary-trend" viewBox="0 0 800 290" role="img" aria-label="{{ title }} по направлениям. Точные значения доступны в таблице под графиком.">
+      {% for tick in chart.ticks %}<line class="summary-grid-line" x1="64" x2="744" y1="{{ tick.y }}" y2="{{ tick.y }}"/><text class="summary-axis-text" x="54" y="{{ tick.y+4 }}" text-anchor="end">{{ tick.label }}</text>{% endfor %}
+      <line class="summary-zero-line" x1="64" x2="744" y1="{{ chart.zero_y }}" y2="{{ chart.zero_y }}"/>
+      {% for tick in chart.x_ticks %}<text class="summary-axis-text" x="{{ tick.x }}" y="270" text-anchor="{{ 'start' if loop.first else 'end' if loop.last else 'middle' }}">{{ tick.label }}</text>{% endfor %}
+      {% for line in chart.series %}
+      <polyline points="{{ line.path }}" fill="none" stroke="{{ line.color }}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      {% for point in line.points %}
+      <a href="{{ summary_link(mode='range', date_from=point.date_from, date_to=point.date_to, detail=kind, business=line.key) }}#summary-details" aria-label="{{ line.label }}, {{ point.label }}: {{ point.amount|money }} рублей">
+        <circle cx="{{ point.x }}" cy="{{ point.y }}" r="3" fill="{{ line.color }}"><title>{{ line.label }} · {{ point.date_from }} — {{ point.date_to }}: {{ point.amount|money }} ₽</title></circle>
+      </a>
+      {% endfor %}
+      {% endfor %}
+    </svg>
+  </div>
+  {% else %}<p class="hint">За выбранный период {{ 'доходов' if kind == 'income' else 'расходов' }} нет.</p>{% endif %}
+  <ul class="summary-legend summary-trend-legend">{% for line in chart.series %}<li><a href="{{ summary_link(detail=kind, business=line.key) }}#summary-details"><span class="summary-dot" style="background:{{ line.color }}"></span><span>{{ line.label }}</span><strong>{{ line.total|money }} ₽</strong></a></li>{% endfor %}</ul>
+  {% if chart.series %}
+  <details class="summary-trend-data"><summary>Данные графика {{ 'доходов' if kind == 'income' else 'расходов' }}</summary>
+    <div class="table-scroll"><table class="records"><thead><tr><th>Интервал</th>{% for line in chart.series %}<th>{{ line.label }}</th>{% endfor %}</tr></thead><tbody>
+      {% for bucket in chart.buckets %}{% set index = loop.index0 %}<tr><td>{{ bucket.label }}</td>{% for line in chart.series %}<td class="summary-money"><a href="{{ summary_link(mode='range', date_from=bucket.date_from, date_to=bucket.date_to, detail=kind, business=line.key) }}#summary-details">{{ line.amounts[index]|money }} ₽</a></td>{% endfor %}</tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+  {% endif %}
+</section>
+{% endmacro %}

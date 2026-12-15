@@ -45,3 +45,30 @@
 .summary-metrics a:focus-visible, .summary-legend a:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
 
 .summary-metrics .total-card-grand .hint { color: rgba(234, 244, 252, .78); }
+
+.summary-filter-form { padding: 16px; border-top: 1px solid var(--hairline); }
+.summary-filters > summary:focus-visible { outline: 2px solid var(--brass); outline-offset: -3px; }
+.summary-date-fields { display: flex; gap: 12px; flex-wrap: wrap; }
+.summary-date-fields[hidden] { display: none; }
+.summary-period .btn-secondary { box-sizing: border-box; min-height: 41px; }
+.summary-trend-panel { grid-column: 1 / -1; }
+.summary-trend-scroll { overflow-x: auto; }
+.summary-trend { display: block; width: 100%; min-width: 580px; }
+.summary-grid-line { stroke: var(--hairline); stroke-width: 1; }
+.summary-zero-line { stroke: var(--muted); stroke-width: 1; }
+.summary-axis-text { fill: var(--muted); font: 12px 'Open Sans', sans-serif; }
+.summary-trend circle:hover, .summary-trend a:focus circle { r: 5; stroke: var(--paper); stroke-width: 2; }
+.summary-trend-data { margin-top: 16px; }
+.summary-trend-data > summary { cursor: pointer; color: var(--ink-soft); font-size: 13px; font-weight: 700; }
+.summary-trend-data .table-scroll { margin-top: 12px; }
+.summary-trend-data td:not(:first-child) { text-align: right; }
+.summary-trend-legend { margin-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+@media (max-width: 600px) {
+  .summary-period, .summary-date-fields { gap: 10px; }
+  .summary-date-fields { flex: 1 1 100%; }
+  .summary-date-fields label { min-width: 0; flex: 1 1 120px; }
+  .summary-period > label { flex: 1 1 100%; }
+  .summary-period button, .summary-period .btn-secondary { flex: 1; text-align: center; }
+  .summary-filter-form { padding: 12px; }
+  .summary-trend-legend { grid-template-columns: 1fr; }
+}
