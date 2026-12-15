@@ -787,7 +787,7 @@
   {% if edit_order %}
   <div class="panel" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
     {{ status_picker(url_for('set_tuning_order_status', order_id=edit_order.id), edit_order.status, order_statuses, aria='Статус заказа') }}
-    <div><span class="k">Условия оплаты</span><button type="button" class="tuning-terms-trigger" id="tuning-terms-open" aria-haspopup="dialog">{{ payment_terms_label }}</button></div>
+    <div class="order-summary-item"><span class="k">Условия оплаты</span><button type="button" class="tuning-terms-trigger" id="tuning-terms-open" aria-haspopup="dialog">{{ payment_terms_label }}</button></div>
   </div>
   {% include '_tuning_payment_terms.html' %}
   {% endif %}
