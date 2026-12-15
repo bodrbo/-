@@ -13180,3 +13180,25 @@ button.partner-open-price-save svg {
 .tuning-order-card-heading{grid-column:1/-1;display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.tuning-order-card-heading h1{margin:0;font-size:24px}.tuning-order-card-heading>.tuning-order-menu-trigger{flex:none;font-size:26px}
 
 .tuning-order-summary{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}@media(max-width:560px){.tuning-order-summary{grid-template-columns:minmax(0,1fr)}.tuning-order-card-heading h1{font-size:20px}}
+
+/* Order cards and their editor fill the workspace left by the sidebar. */
+.wrap.tuning-order-page { width:100%; max-width:none; min-width:0; box-sizing:border-box; }
+.tuning-order-page > .panel,
+.tuning-order-page > .hero-grid { width:100%; min-width:0; box-sizing:border-box; }
+.tuning-order-page .collapsible-body,
+.tuning-order-page .table-scroll,
+.tuning-order-page .entry-form,
+.tuning-order-page .form-group { min-width:0; max-width:100%; box-sizing:border-box; }
+.tuning-order-page .table-scroll { overflow-x:auto; }
+.tuning-order-page .hero-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.tuning-order-page .hero-card { min-width:0; overflow-wrap:anywhere; }
+@media(max-width:920px) {
+  .tuning-order-page .hero-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:560px) {
+  .wrap.tuning-order-page { padding:18px 12px 40px; }
+  .tuning-order-page > .panel { padding:16px 12px; }
+  .tuning-order-page .hero-grid { grid-template-columns:minmax(0,1fr); }
+  .tuning-order-page .entry-form > .field { min-width:0; max-width:100%; }
+  .tuning-order-page .tuning-order-card-heading h1 { overflow-wrap:anywhere; }
+}

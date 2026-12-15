@@ -160,7 +160,7 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap tuning-order-page">
 
   {% include '_tuning_subnav.html' %}
   <p><a href="{{ url_for('tuning_index') }}">← Все заказы тюнинга</a>{% if edit_mode %} · <a href="{{ url_for('edit_tuning_order', order_id=edit_order.id) }}">Вернуться к карточке заказа</a>{% endif %}</p>
