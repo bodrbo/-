@@ -1,0 +1,32 @@
+{% macro summary_chart(title, caption, total, segments, kind) %}
+<section class="panel">
+  <h2>{{ title }}</h2>
+  {% if segments %}
+  <div class="summary-chart">
+    <div class="summary-donut">
+      <svg viewBox="0 0 42 42" role="img" aria-label="{{ title }}. Суммы и доли указаны в списке рядом.">
+        <circle cx="21" cy="21" r="15.915494" fill="none" stroke="var(--hairline)" stroke-width="6"/>
+        {% for c in segments if c.share > 0 %}
+        {% set link = summary_link(detail=kind, business=c.key) if kind == 'income' else summary_link(detail=kind, category=c.label) %}
+        <a href="{{ link }}#summary-details" aria-label="{{ c.label }}: {{ c.amount|money }} рублей">
+          <circle cx="21" cy="21" r="15.915494" fill="none" stroke="{{ c.color }}" stroke-width="6" stroke-dasharray="{{ c.share }} {{ 100-c.share }}" stroke-dashoffset="{{ -c.offset }}" transform="rotate(-90 21 21)">
+            <title>{{ c.label }} — {{ c.amount|money }} ₽ ({{ '<0,1' if 0 < c.share < 0.1 else ('%.1f'|format(c.share)) }}%)</title>
+          </circle>
+        </a>
+        {% endfor %}
+      </svg>
+      <div class="summary-donut-label"><span>{{ caption }}</span><strong>{{ total|money }} ₽</strong></div>
+    </div>
+    <ul class="summary-legend">
+      {% for c in segments %}
+      {% set link = summary_link(detail=kind, business=c.key) if kind == 'income' else summary_link(detail=kind, category=c.label) %}
+      <li><a href="{{ link }}#summary-details"><span class="summary-dot" style="background:{{ c.color }}"></span><span>{{ c.label }}<small>{{ '<0,1' if 0 < c.share < 0.1 else ('%.1f'|format(c.share)) }}%</small></span><strong>{{ c.amount|money }} ₽</strong></a></li>
+      {% endfor %}
+    </ul>
+  </div>
+  <p class="hint">Нажмите на сектор или {{ 'направление' if kind == 'income' else 'категорию' }}, чтобы увидеть {{ 'доходы' if kind == 'income' else 'расходы' }}. Отрицательные корректировки входят в итог, но не изображаются сектором.</p>
+  {% else %}
+  <p class="hint">За выбранный период {{ 'доходов' if kind == 'income' else 'расходов' }} нет.</p>
+  {% endif %}
+</section>
+{% endmacro %}

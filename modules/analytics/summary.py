@@ -127,12 +127,26 @@ def aggregate(records, selected):
         d["profit"] = d["income"] - d["expense"]
     income = sum((d["income"] for d in by_direction.values()), Decimal(0))
     expense = sum((d["expense"] for d in by_direction.values()), Decimal(0))
-    # Negative adjustments remain in totals but cannot be represented as arcs.
-    chart_total = sum((v for v in categories.values() if v > 0), Decimal(0))
-    segments, offset = [], 0
-    for i, (label, amount) in enumerate(sorted(categories.items(), key=lambda item: (-item[1], item[0]))):
-        share = float(amount / chart_total * 100) if chart_total and amount > 0 else 0
-        segments.append(dict(label=label, amount=amount, share=share, offset=offset, color=COLORS[i % len(COLORS)]))
-        offset += share
+    expense_segments = chart_segments([
+        dict(label=label, amount=amount, color=COLORS[i % len(COLORS)])
+        for i, (label, amount) in enumerate(sorted(categories.items(), key=lambda item: (-item[1], item[0])))
+    ])
+    income_segments = chart_segments([
+        dict(key=key, label=DIRECTIONS[key], amount=by_direction[key]["income"], color=COLORS[i])
+        for i, key in enumerate(DIRECTIONS)
+        if key in by_direction and by_direction[key]["income"]
+    ])
     return dict(income=income, expense=expense, profit=income-expense,
-                directions=list(by_direction.values()), categories=segments)
+                directions=list(by_direction.values()), categories=expense_segments,
+                income_segments=income_segments)
+
+
+def chart_segments(items):
+    """Use identical arc geometry for both charts, preserving signed totals."""
+    chart_total = sum((item["amount"] for item in items if item["amount"] > 0), Decimal(0))
+    segments, offset = [], 0
+    for item in items:
+        share = float(item["amount"] / chart_total * 100) if chart_total and item["amount"] > 0 else 0
+        segments.append(dict(item, share=share, offset=offset))
+        offset += share
+    return segments

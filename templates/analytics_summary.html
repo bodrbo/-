@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Боцман">
-<link rel="stylesheet" href="{{ url_for('static', filename='analytics-summary.css', v='1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='analytics-summary.css', v='2') }}">
 </head>
 <body>
 
@@ -93,29 +93,16 @@
     <a class="panel total-card total-card-grand" href="{{ summary_link(detail='profit') }}#summary-details"><span class="k">Операционная прибыль</span><span class="v {{ 'summary-negative' if totals.profit < 0 }}">{{ totals.profit|money }} ₽</span><span class="hint">Выручка − операционные расходы →</span></a>
   </div>
   <div class="summary-layout">
-    <section class="panel">
+    <section class="panel summary-direction-panel">
       <h2>По направлениям</h2>
       <div class="table-scroll"><table class="records summary-business"><thead><tr><th>Направление</th><th>Выручка</th><th>Расходы</th><th>Прибыль</th></tr></thead><tbody>
       {% for d in totals.directions %}<tr><td>{{ d.label }}</td><td><a href="{{ summary_link(detail='income', business=d.key) }}#summary-details">{{ d.income|money }} ₽</a></td><td><a href="{{ summary_link(detail='expense', business=d.key) }}#summary-details">{{ d.expense|money }} ₽</a></td><td><a class="{{ 'summary-negative' if d.profit < 0 }}" href="{{ summary_link(detail='profit', business=d.key) }}#summary-details">{{ d.profit|money }} ₽</a></td></tr>
       {% else %}<tr><td colspan="4">Выберите хотя бы одно направление.</td></tr>{% endfor %}
       </tbody><tfoot><tr><th>Итого</th><th>{{ totals.income|money }} ₽</th><th>{{ totals.expense|money }} ₽</th><th>{{ totals.profit|money }} ₽</th></tr></tfoot></table></div>
     </section>
-    <section class="panel">
-      <h2>Структура расходов</h2>
-      {% if totals.categories %}
-      <div class="summary-expenses">
-        <div class="summary-donut">
-          <svg viewBox="0 0 42 42" role="img" aria-label="Распределение расходов по категориям. Суммы и доли указаны в списке рядом.">
-            <circle cx="21" cy="21" r="15.915494" fill="none" stroke="var(--hairline)" stroke-width="6"/>
-            {% for c in totals.categories if c.share > 0 %}<a href="{{ summary_link(detail='expense', category=c.label) }}#summary-details" aria-label="{{ c.label }}: {{ c.amount|money }} рублей"><circle cx="21" cy="21" r="15.915494" fill="none" stroke="{{ c.color }}" stroke-width="6" stroke-dasharray="{{ c.share }} {{ 100-c.share }}" stroke-dashoffset="{{ -c.offset }}" transform="rotate(-90 21 21)"><title>{{ c.label }} — {{ c.amount|money }} ₽ ({{ '<0,1' if 0 < c.share < 0.1 else ('%.1f'|format(c.share)) }}%)</title></circle></a>{% endfor %}
-          </svg>
-          <div class="summary-donut-label"><span>Расходы</span><strong>{{ totals.expense|money }} ₽</strong></div>
-        </div>
-        <ul class="summary-legend">{% for c in totals.categories %}<li><a href="{{ summary_link(detail='expense', category=c.label) }}#summary-details"><span class="summary-dot" style="background:{{ c.color }}"></span><span>{{ c.label }}<small>{{ '<0,1' if 0 < c.share < 0.1 else ('%.1f'|format(c.share)) }}%</small></span><strong>{{ c.amount|money }} ₽</strong></a></li>{% endfor %}</ul>
-      </div>
-      <p class="hint">Нажмите на сектор или категорию, чтобы увидеть расходы. Отрицательные корректировки входят в итог, но не изображаются сектором.</p>
-      {% else %}<p class="hint">За выбранный период расходов нет.</p>{% endif %}
-    </section>
+    {% from '_analytics_summary_chart.html' import summary_chart with context %}
+    {{ summary_chart('Структура доходов', 'Доходы', totals.income, totals.income_segments, 'income') }}
+    {{ summary_chart('Структура расходов', 'Расходы', totals.expense, totals.categories, 'expense') }}
   </div>
   {% if detail %}
   <section class="panel" id="summary-details">
