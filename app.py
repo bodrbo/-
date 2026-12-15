@@ -4289,6 +4289,8 @@ def init_db(db_path=None, include_bootstrap_data=True):
         )
         """
     )
+    from modules.order_events.schema import migrate_tuning_notes
+    migrate_tuning_notes(conn)
     conn.commit()
     conn.close()
 
@@ -6653,14 +6655,30 @@ def _dealer_catalog_profile(db, kind, name, brand):
     return None, cur.lastrowid, True
 
 
+def _migrate_tuning_notes_to_events(db, order_id):
+    from modules.order_events.schema import migrate_tuning_notes
+    migrate_tuning_notes(db, order_id)
+    db.commit()
+
+
 def _order_events_panel(db, order_kind, order_id):
+    if order_kind == 'tuning':
+        _migrate_tuning_notes_to_events(db, order_id)
     hosts = [employee["name"] for employee in tuning_schedule_repository.list_tuning_crew_employees(db)]
     tasks_enabled = order_kind in ("tuning", "dealer")
-    return order_events_panel_context(
+    panel = order_events_panel_context(
         db, order_kind, order_id, hosts,
         recipients=_note_reminder_recipients(db) if tasks_enabled else None,
         tasks_enabled=tasks_enabled,
     )
+    if order_kind == 'tuning':
+        notes = {note['id']: note for note in _order_notes(db, order_id)}
+        links = {row['event_id']: row['note_id'] for row in db.execute('SELECT m.* FROM tuning_note_events m JOIN tuning_order_notes n ON n.id=m.note_id WHERE n.order_id=?', (order_id,))}
+        for event in panel['events']:
+            event['legacy_note'] = notes.get(links.get(event['id']))
+    else:
+        panel['types'] = [kind for kind in panel['types'] if kind['value'] != 'note']
+    return panel
 
 
 def _order_event_context(db, order_kind, order_id):
@@ -13551,6 +13569,12 @@ def tilda_webhook_log():
     return "\n\n".join(lines), 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 
+@app.route('/tuning/<int:order_id>/edit-fields', methods=['GET', 'POST'])
+@admin_login_required
+def tuning_order_edit_fields(order_id):
+    return edit_tuning_order(order_id)
+
+
 @app.route("/tuning/edit/<int:order_id>", methods=["GET", "POST"])
 @admin_login_required
 def edit_tuning_order(order_id):
@@ -13683,7 +13707,7 @@ def edit_tuning_order(order_id):
                     draft.clear()
                     draft.update(merged)
         return render_template(
-            "tuning_form.html", edit_order=order, errors=errors, form_values=submitted_form if submitted_form is not None else form_values,
+            "tuning_form.html", edit_order=order, edit_mode=request.endpoint == "tuning_order_edit_fields" or bool(errors), errors=errors, form_values=submitted_form if submitted_form is not None else form_values,
             payment_terms=payment_terms, payment_terms_label=tuning_payment_terms.payment_terms_label(payment_terms),
             pending_price_count=tuning_order_pending_price_count(db, order_id),
             deadline_view=deadline_view,
@@ -13840,11 +13864,15 @@ def edit_tuning_order(order_id):
     # Сохранить" — staying on the same order card (anchored at the works
     # block, not the page top) keeps that in view instead of dumping the
     # admin back into the full orders table every time.
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#work-container")
+    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#order-works")
 
 
 def _delete_tuning_order_records(db, order_ids):
     parameters = [(order_id,) for order_id in order_ids]
+    for order_id in order_ids:
+        db.execute('DELETE FROM tuning_order_note_reminders WHERE note_id IN (SELECT id FROM tuning_order_notes WHERE order_id=?)', (order_id,))
+        db.execute('DELETE FROM tuning_note_events WHERE note_id IN (SELECT id FROM tuning_order_notes WHERE order_id=?)', (order_id,))
+        db.execute('DELETE FROM tuning_order_notes WHERE order_id=?', (order_id,))
     db.executemany("DELETE FROM trips WHERE tuning_order_id = ?", parameters)
     db.executemany("DELETE FROM partner_commissions WHERE order_id = ?", parameters)
     for order_id in order_ids:
@@ -15591,7 +15619,7 @@ def upload_tuning_item_video(order_id, item_id):
     item = db.execute(
         "SELECT id FROM tuning_order_items WHERE id = ? AND order_id = ?", (item_id, order_id)
     ).fetchone()
-    anchor = url_for("edit_tuning_order", order_id=order_id) + "#work-container"
+    anchor = url_for("edit_tuning_order", order_id=order_id) + "#order-works"
     if item is None:
         return redirect(anchor)
     yandex_url = request.form.get("yandex_url", "").strip()
@@ -15644,7 +15672,7 @@ def delete_tuning_item_video(order_id, item_id, video_id):
     )
     db.commit()
     session["tuning_video_notice"] = "Видео удалено."
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#work-container")
+    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#order-works")
 
 
 @app.route("/tuning/<int:order_id>/pay", methods=["POST"])
@@ -15991,17 +16019,21 @@ def add_tuning_order_note(order_id):
             (order_id, session.get("admin_id"), text, now),
         )
         db.commit()
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#notes")
+    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#events")
 
 
 @app.route("/tuning/<int:order_id>/notes/<int:note_id>/delete", methods=["POST"])
 @admin_login_required
 def delete_tuning_order_note(order_id, note_id):
     db = get_db()
+    linked = db.execute('SELECT m.event_id FROM tuning_note_events m JOIN tuning_order_notes n ON n.id=m.note_id WHERE n.id=? AND n.order_id=?',(note_id,order_id)).fetchone()
+    if linked:
+        from modules.order_events import services as event_services
+        event_services.delete_event(db, linked['event_id'], lambda task_id: _delete_visit_schedule_task(db, task_id))
     db.execute("DELETE FROM tuning_order_note_reminders WHERE note_id = ?", (note_id,))
     db.execute("DELETE FROM tuning_order_notes WHERE id = ? AND order_id = ?", (note_id, order_id))
     db.commit()
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#notes")
+    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#events")
 
 
 def _parse_reminder_recipient(db, form):
@@ -16053,7 +16085,7 @@ def add_note_reminder(order_id, note_id):
         "SELECT id FROM tuning_order_notes WHERE id = ? AND order_id = ?", (note_id, order_id)
     ).fetchone()
     if note is None:
-        return redirect(url_for("edit_tuning_order", order_id=order_id) + "#notes")
+        return redirect(url_for("edit_tuning_order", order_id=order_id) + "#events")
 
     remind_employee_id, remind_admin_id = _parse_reminder_recipient(db, request.form)
     # Older production databases retain NOT NULL on remind_admin_id. The
@@ -16071,7 +16103,7 @@ def add_note_reminder(order_id, note_id):
             (note_id, legacy_admin_id, remind_employee_id, remind_at, now),
         )
         db.commit()
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#notes")
+    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#events")
 
 
 @app.route("/tuning/<int:order_id>/notes/<int:note_id>/reminders/<int:reminder_id>/cancel", methods=["POST"])
@@ -16083,7 +16115,7 @@ def cancel_note_reminder(order_id, note_id, reminder_id):
         (reminder_id, note_id),
     )
     db.commit()
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#notes")
+    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#events")
 
 
 TASK_REMINDER_MESSAGE_MAX_LENGTH = 500
@@ -16232,7 +16264,7 @@ def add_tuning_order_product(order_id):
             unit_price = None
         if unit_price is None:
             session["tuning_goods_error"] = "Цена должна быть числом не меньше нуля."
-            return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+            return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
 
     # Optional discount on this line (a percent, or rubles per unit).
     list_price = None
@@ -16243,7 +16275,7 @@ def add_tuning_order_product(order_id):
         )
         if error:
             session["tuning_goods_error"] = error
-            return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+            return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
         if discount_value > 0:
             list_price = unit_price
             unit_price = _goods_net_price(unit_price, discount_type, discount_value)
@@ -16259,7 +16291,7 @@ def add_tuning_order_product(order_id):
         ).fetchone()
         if warehouse is None:
             session["tuning_goods_error"] = "Выбранный склад не найден."
-            return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+            return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
         warehouse_id = warehouse["id"]
 
     if product is not None and quantity is not None and quantity > 0:
@@ -16347,7 +16379,7 @@ def create_tuning_order_product(order_id):
 
     if errors:
         session["tuning_goods_error"] = " ".join(errors)
-        return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+        return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
 
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     # "Добавить в каталог": without the box the goods line lives in this order
@@ -16376,7 +16408,7 @@ def create_tuning_order_product(order_id):
         f"Товар «{name}» создан в каталоге и добавлен в заказ."
         if to_catalog else f"Товар «{name}» добавлен в заказ (в каталог не вносился)."
     )
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+    return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
 
 
 @app.route("/tuning/<int:order_id>/products/<int:row_id>/price", methods=["POST"])
@@ -16399,14 +16431,14 @@ def set_tuning_order_product_price(order_id, row_id):
             raise ValueError
     except ValueError:
         session["tuning_goods_error"] = "Цена должна быть числом не меньше нуля."
-        return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+        return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
     # the price typed is the one before the line's discount; the discount,
     # if there is one, is applied to it again
     list_price = None
     if row["list_price"] is not None and row["discount_value"] > 0:
         if row["discount_type"] == "amount" and row["discount_value"] > unit_price + 1e-9:
             session["tuning_goods_error"] = "Цена меньше скидки на этот товар — сначала измените скидку."
-            return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+            return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
         list_price = unit_price
         unit_price = _goods_net_price(unit_price, row["discount_type"], row["discount_value"])
     db.execute(
@@ -16416,7 +16448,7 @@ def set_tuning_order_product_price(order_id, row_id):
     db.commit()
     _recompute_order_totals(db, order_id)
     session["tuning_goods_notice"] = "Цена товара в заказе обновлена."
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+    return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
 
 
 @app.route("/tuning/<int:order_id>/products/<int:row_id>/quantity", methods=["POST"])
@@ -16429,7 +16461,7 @@ def set_tuning_order_product_quantity(order_id, row_id):
     line = db.execute(
         "SELECT * FROM tuning_order_products WHERE id = ? AND order_id = ?", (row_id, order_id)
     ).fetchone()
-    back = url_for("edit_tuning_order", order_id=order_id) + "#goods"
+    back = url_for("tuning_order_edit_fields", order_id=order_id) + "#goods"
     if line is None:
         return redirect(url_for("edit_tuning_order", order_id=order_id))
     raw = request.form.get("quantity", "").strip().replace(",", ".").replace(" ", "")
@@ -16528,7 +16560,7 @@ def set_tuning_order_product_discount(order_id, row_id):
     )
     if error:
         session["tuning_goods_error"] = error
-        return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+        return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
     if discount_value > 0:
         db.execute(
             "UPDATE tuning_order_products SET unit_price = ?, list_price = ?, discount_type = ?, "
@@ -16545,7 +16577,7 @@ def set_tuning_order_product_discount(order_id, row_id):
         session["tuning_goods_notice"] = "Скидка на товар снята."
     db.commit()
     _recompute_order_totals(db, order_id)
-    return redirect(url_for("edit_tuning_order", order_id=order_id) + "#goods")
+    return redirect(url_for("tuning_order_edit_fields", order_id=order_id) + "#goods")
 
 
 @app.route("/tuning/<int:order_id>/products/<int:row_id>/warehouse", methods=["POST"])
@@ -16560,7 +16592,7 @@ def set_tuning_order_product_warehouse(order_id, row_id):
     line = db.execute(
         "SELECT * FROM tuning_order_products WHERE id = ? AND order_id = ?", (row_id, order_id)
     ).fetchone()
-    back = url_for("edit_tuning_order", order_id=order_id) + "#goods"
+    back = url_for("tuning_order_edit_fields", order_id=order_id) + "#goods"
     if line is None:
         return redirect(url_for("edit_tuning_order", order_id=order_id))
     if not line["product_id"]:

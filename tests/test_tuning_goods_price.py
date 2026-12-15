@@ -126,7 +126,7 @@ class TuningGoodsPriceTests(_GoodsFixture, unittest.TestCase):
 
     def test_order_page_renders_editable_price(self):
         self.add(self.order_id)
-        page = self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{self.order_id}/edit-fields").get_data(as_text=True)
         self.assertIn('name="unit_price"', page)
         self.assertIn("goods-price-input", page)
 
@@ -175,7 +175,7 @@ class TuningGoodsDiscountTests(_GoodsFixture, unittest.TestCase):
         self.client.post(f"/tuning/{self.order_id}/products/{line['id']}/price", data={"unit_price": "1000"})
         lines, total = self.lines(self.order_id)
         self.assertEqual((lines[0]["list_price"], lines[0]["unit_price"], total), (1000, 900, 1800))
-        page = self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{self.order_id}/edit-fields").get_data(as_text=True)
         self.assertIn('name="unit_price" value="1000.0"', page)     # the field shows the price before the discount
 
     def test_the_order_discount_applies_on_top_of_the_line_discount(self):
@@ -192,7 +192,7 @@ class TuningGoodsDiscountTests(_GoodsFixture, unittest.TestCase):
         line = self.line()
         for value, kind in (("abc", "percent"), ("-5", "percent"), ("101", "percent"), ("501", "amount")):
             self.discount(self.order_id, line["id"], value, kind)
-            self.assertIn("Скидка", self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True))
+            self.assertIn("Скидка", self.client.get(f"/tuning/{self.order_id}/edit-fields").get_data(as_text=True))
             lines, total = self.lines(self.order_id)
             self.assertEqual((lines[0]["unit_price"], lines[0]["list_price"], total), (500, None, 1000), value)
         self.add(self.order_id, discount_value="200", discount_type="percent")
@@ -228,7 +228,7 @@ class TuningGoodsDiscountTests(_GoodsFixture, unittest.TestCase):
 
     def test_the_order_page_shows_the_discount_form_and_the_old_price(self):
         self.add(self.order_id, discount_value="10")
-        page = self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{self.order_id}/edit-fields").get_data(as_text=True)
         self.assertIn('name="discount_value"', page)
         self.assertIn("₽ за ед.", page)
         self.assertIn("work-price-was", page)
@@ -288,7 +288,7 @@ class TuningGoodsCreateTests(_GoodsFixture, unittest.TestCase):
         self.addCleanup(drop_warehouse)
         self.client.post(f"/tuning/{self.order_id}/products/{line_id}/warehouse", data={"warehouse_id": str(warehouse_id)})
         self.assertIsNone(self.lines(self.order_id)[0][0]["warehouse_id"])
-        page = self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{self.order_id}/edit-fields").get_data(as_text=True)
         self.assertIn("Только в этом заказе, в каталоге склада нет", page)
         self.assertIn('id="create-product-to-catalog"', page)
         # the order still goes "В работе" without trying to write anything off

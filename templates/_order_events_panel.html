@@ -1,6 +1,6 @@
 {# «События» заказа: новая заявка, диалог, визит. Нужен events_panel (modules/order_events). #}
 {% set ev = events_panel %}
-<details class="panel collapsible-panel" id="events" {% if ev.error or ev.notice %}open{% endif %}>
+<details class="panel collapsible-panel" id="events" {% if ev.order_kind != "tuning" and (ev.error or ev.notice) %}open{% endif %}>
   <summary>
     <span>События{% if ev.events %} ({{ ev.events|length }}){% endif %}</span>
     <span class="chev" aria-hidden="true"></span>
@@ -30,6 +30,7 @@
       <p class="muted" style="margin:4px 0;">Принимает: {{ event.host_employee }}{% if event.task_exists %} · <a href="{{ url_for('tuning_schedule.index', date=event.event_date) }}">задача в расписании</a>{% endif %}</p>
       {% endif %}
       {% if event.text %}<p class="note-text">{{ event.text }}</p>{% endif %}
+      {% if event.legacy_note %}{% with note=event.legacy_note %}{% include '_tuning_legacy_event_reminders.html' %}{% endwith %}{% endif %}
       {% if ev.tasks_enabled %}
       {% if event.tasks %}
       <ul class="order-event-tasks">

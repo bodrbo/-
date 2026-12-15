@@ -125,7 +125,7 @@ class TuningOrderReorderTests(unittest.TestCase):
     def test_the_new_order_is_shown_on_the_order_page(self):
         first, second, third = [w["id"] for w in self.works()]
         self.reorder_works([second, third, first])
-        page = self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{self.order_id}/edit-fields").get_data(as_text=True)
         order = [page.index(f">{name}</textarea>") for name in ("Вторая", "Третья", "Первая")]
         self.assertEqual(order, sorted(order))
         self.assertIn(f'data-reorder-url="/tuning/{self.order_id}/works/reorder"', page)

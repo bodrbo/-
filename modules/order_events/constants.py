@@ -3,6 +3,7 @@
 ORDER_KINDS = ("tuning", "dealer")
 
 EVENT_TYPES = [
+    {"value": "note", "label": "Заметка"},
     {"value": "new_request", "label": "Новая заявка"},
     {"value": "dialog", "label": "Диалог"},
     {"value": "visit", "label": "Визит"},
@@ -10,7 +11,7 @@ EVENT_TYPES = [
 EVENT_LABELS = {item["value"]: item["label"] for item in EVENT_TYPES}
 # What the administrator adds by hand; a new request arrives by itself
 # (the site's feedback form).
-MANUAL_TYPES = [item for item in EVENT_TYPES if item["value"] in ("dialog", "visit")]
+MANUAL_TYPES = [item for item in EVENT_TYPES if item["value"] in ("dialog", "visit", "note")]
 
 TEXT_MAX_LENGTH = 4000
 DEFAULT_VISIT_MINUTES = 60

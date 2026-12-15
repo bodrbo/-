@@ -38,8 +38,8 @@ def parse_manual_event(form):
     text = str(form.get("text", "")).strip()
     if len(text) > TEXT_MAX_LENGTH:
         return f"Текст слишком длинный — не больше {TEXT_MAX_LENGTH} символов.", None
-    if kind == "dialog" and not text:
-        return "Опишите диалог — что обсудили с клиентом.", None
+    if kind in ("dialog", "note") and not text:
+        return ("Введите текст заметки." if kind == "note" else "Опишите диалог — что обсудили с клиентом."), None
     event_date = _parse_date(form.get("event_date"))
     if event_date is None:
         return "Укажите дату события.", None
@@ -74,6 +74,8 @@ def add_manual_event(db, order_kind, order_id, form, author_admin_id, context, m
     error, data = parse_manual_event(form)
     if error:
         return False, error
+    if data["kind"] == "note" and order_kind != "tuning":
+        return False, "Выберите тип события: диалог или визит."
     now = now or dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     task_id = None
     message = "Событие добавлено."
@@ -124,6 +126,11 @@ def delete_event(db, event_id, delete_task):
         ok, task_message = delete_task(task_id)
         if not ok and "уже удалена" not in task_message:
             message += " Задача в расписании осталась: " + task_message
+    if event['order_kind'] == 'tuning':
+        legacy = db.execute('SELECT note_id FROM tuning_note_events WHERE event_id=?', (event_id,)).fetchone()
+        if legacy:
+            db.execute('DELETE FROM tuning_order_note_reminders WHERE note_id=?', (legacy['note_id'],))
+            db.execute('DELETE FROM tuning_order_notes WHERE id=?', (legacy['note_id'],))
     repository.delete_event_tasks(db, event_id)
     repository.delete_event(db, event_id)
     db.commit()

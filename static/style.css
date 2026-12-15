@@ -13176,3 +13176,7 @@ button.partner-open-price-save svg {
 .contract-clause-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 
 .contract-clause-photos{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.contract-clause-photos>div{display:flex;flex-direction:column;gap:6px}.contract-clause-photos img{width:140px;height:110px;object-fit:contain;background:#f4f6f7;border-radius:6px}
+
+.tuning-order-card-heading{grid-column:1/-1;display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.tuning-order-card-heading h1{margin:0;font-size:24px}.tuning-order-card-heading>.tuning-order-menu-trigger{flex:none;font-size:26px}
+
+.tuning-order-summary{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}@media(max-width:560px){.tuning-order-summary{grid-template-columns:minmax(0,1fr)}.tuning-order-card-heading h1{font-size:20px}}

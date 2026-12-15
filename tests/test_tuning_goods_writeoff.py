@@ -88,7 +88,7 @@ class TuningGoodsWriteoffTests(unittest.TestCase):
             ).fetchall()]
 
     def page(self):
-        return self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True)
+        return self.client.get(f"/tuning/{self.order_id}/edit-fields").get_data(as_text=True)
 
     def test_no_warehouse_means_no_writeoff_even_in_work(self):
         self.set_status("in_progress")

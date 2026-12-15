@@ -75,7 +75,7 @@ class TuningOrderEditRedirectTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
             response.headers["Location"],
-            f"/tuning/edit/{self.order_id}#work-container",
+            f"/tuning/edit/{self.order_id}#order-works",
         )
 
     def test_adding_a_new_work_row_also_stays_on_the_card(self):
@@ -88,12 +88,12 @@ class TuningOrderEditRedirectTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
             response.headers["Location"],
-            f"/tuning/edit/{self.order_id}#work-container",
+            f"/tuning/edit/{self.order_id}#order-works",
         )
         # follow the redirect: the works block is the same page's content
         follow = self.client.get(response.headers["Location"].split("#")[0])
         page = follow.get_data(as_text=True)
-        self.assertIn('id="work-container"', page)
+        self.assertIn('id="order-works"', page)
         self.assertIn("Полировка", page)
 
     def test_a_validation_error_re_renders_the_same_card_too(self):

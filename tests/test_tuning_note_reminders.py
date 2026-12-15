@@ -137,7 +137,7 @@ class TuningNoteReminderTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.headers["Location"].endswith("#notes"))
+        self.assertTrue(response.headers["Location"].endswith("#events"))
         with application_module.app.app_context():
             reminder = application_module.get_db().execute(
                 "SELECT * FROM tuning_order_note_reminders WHERE note_id = ?",

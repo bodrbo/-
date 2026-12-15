@@ -141,7 +141,7 @@
     </div>
     {% include '_admin_main_nav.html' %}
     <div class="title-block">
-      <h1>{{ 'Редактировать субподряд' if edit_order and edit_order.source == 'subcontract_request' else 'Редактировать заказ' if edit_order else 'Новый заказ' }}{% if edit_order %} №{{ edit_order.id }}{% endif %}</h1>
+      <h1>{{ 'Редактировать заказ' if edit_mode else 'Карточка заказа' if edit_order else 'Новый заказ' }}{% if edit_order %} №{{ edit_order.id }}{% endif %}</h1>
     </div>
     <div class="topbar-actions">
       <button type="button" class="push-toggle" id="pushToggle" title="Уведомления" aria-label="Уведомления">
@@ -163,6 +163,7 @@
 <main class="wrap">
 
   {% include '_tuning_subnav.html' %}
+  <p><a href="{{ url_for('tuning_index') }}">← Все заказы тюнинга</a>{% if edit_mode %} · <a href="{{ url_for('edit_tuning_order', order_id=edit_order.id) }}">Вернуться к карточке заказа</a>{% endif %}</p>
 
   {% if tuning_copy_notice %}
   <div class="alert tuning-copy-notice" role="status">{{ tuning_copy_notice }}</div>
@@ -181,44 +182,17 @@
     </div>
   {% endif %}
 
-  {% if edit_order %}
-  <div class="panel" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-    <h2 style="margin:0;">Статус {{ 'субподряда' if edit_order.source == 'subcontract_request' else 'заказа' }}</h2>
-    {{ status_picker(url_for('set_tuning_order_status', order_id=edit_order.id), edit_order.status, order_statuses, aria='Статус заказа') }}
-    {% if pending_price_count and edit_order.source != 'subcontract_request' and edit_order.status != 'awaiting_estimate' %}
-    <span class="status-badge status-awaiting-calc" title="Работ без цены: {{ pending_price_count }} — их нужно рассчитать">Ждёт расчёта · {{ pending_price_count }}</span>
-    {% endif %}
-    <form action="{{ url_for('copy_tuning_order', order_id=edit_order.id) }}" method="post"
-          class="tuning-copy-order-form"
-          onsubmit="return confirm('Создать копию заказа №{{ edit_order.id }}?');">
-      <button type="submit" class="btn-secondary tuning-copy-order-button">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="6" y="6" width="10" height="10" rx="1.5"/>
-          <path d="M4 13H3.5A1.5 1.5 0 012 11.5v-8A1.5 1.5 0 013.5 2h8A1.5 1.5 0 0113 3.5V4"/>
-        </svg>
-        Копировать заказ
-      </button>
-    </form>
-    <a href="{{ url_for('tuning_order_board', order_id=edit_order.id) }}" class="btn-secondary tuning-copy-order-button">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="2.5" y="3" width="5" height="5" rx="1"/>
-        <rect x="2.5" y="12" width="5" height="5" rx="1"/>
-        <rect x="12.5" y="7.5" width="5" height="5" rx="1"/>
-        <path d="M7.5 5.5h2a2 2 0 012 2V9M7.5 14.5h2a2 2 0 002-2V11"/>
-      </svg>
-      Доска задач
-    </a>
-  </div>
-
+  {% if edit_order and not edit_mode %}
   <div class="panel order-summary-grid tuning-order-summary">
-    <div class="order-summary-item">
-      <span class="k">№ заказа</span>
-      <span class="v">№{{ edit_order.id }}</span>
-    </div>
-    <div class="order-summary-item">
-      <span class="k">Дата заказа</span>
-      <span class="v">{{ edit_order.order_date|ru_date }}</span>
-    </div>
+    <div class="tuning-order-card-heading"><h1>Заказ №{{ '%03d' % edit_order.id }} от {{ edit_order.order_date|ru_date|replace('/', '.') }}</h1>
+    <button type="button" class="tuning-order-menu-trigger" data-order-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="order-card-menu" aria-label="Действия с заказом">⋯</button>
+    <div class="tuning-order-menu" id="order-card-menu" role="menu" hidden>
+      <a role="menuitem" href="{{ url_for('tuning_order_edit_fields', order_id=edit_order.id) }}">Редактировать заказ</a>
+      <form method="post" action="{{ url_for('copy_tuning_order', order_id=edit_order.id) }}" onsubmit="return confirm('Копировать заказ?');"><button role="menuitem">Копировать заказ</button></form>
+      <form method="post" action="{{ url_for('delete_tuning_order', order_id=edit_order.id) }}" onsubmit="return confirm('Удалить заказ?');"><button role="menuitem" class="tuning-order-menu-danger">Удалить заказ</button></form>
+      <button type="button" role="menuitem" data-order-dealer-action="transfer" data-order-id="{{ edit_order.id }}">Перенести заказ</button>
+      <a role="menuitem" href="{{ url_for('tuning_order_board', order_id=edit_order.id) }}">Доска задач</a>
+    </div></div>
     {% if deadline_view and deadline_view.deadline_display %}
     <div class="order-summary-item">
       <span class="k">Срок исполнения</span>
@@ -237,7 +211,7 @@
         {{ edit_order.client_name }}
         {% endif %}
       </span>
-      {% if edit_order.phone %}<span class="d">{{ edit_order.phone }}</span>{% endif %}
+      {% if edit_order.phone %}<a class="d" href="tel:{{ edit_order.phone }}">{{ edit_order.phone }}</a>{% endif %}
       {% set messenger_digits = edit_order.phone|messenger_phone_digits %}
       {% if messenger_digits %}
       <div class="order-summary-client-messengers">
@@ -292,6 +266,9 @@
       <button type="button" class="tuning-terms-trigger" id="tuning-terms-open"
               aria-haspopup="dialog">{{ payment_terms_label }}</button>
     </div>
+    <div class="order-summary-item"><span class="k">Статус</span>
+    {{ status_picker(url_for('set_tuning_order_status', order_id=edit_order.id), edit_order.status, order_statuses, aria='Статус заказа') }}
+    {% if pending_price_count and edit_order.source != 'subcontract_request' and edit_order.status != 'awaiting_estimate' %}<span class="status-badge status-awaiting-calc">Ждёт расчёта · {{ pending_price_count }}</span>{% endif %}</div>
   </div>
   {% include '_tuning_payment_terms.html' %}
 
@@ -328,7 +305,126 @@
     <span><i style="background:var(--ink-soft);"></i>Не оплачено — {{ remaining|money }} ₽</span>
   </div>
 
-  <details class="panel collapsible-panel" open id="documents">
+  <details class="panel collapsible-panel" id="order-works" open>
+    <summary><span>Работы и товары</span><span class="chev" aria-hidden="true"></span></summary>
+    <div class="collapsible-body">
+    {% include '_tuning_assign_shift_modal.html' %}
+    {% if video_error %}
+    <div class="alert" role="alert">{{ video_error }}</div>
+    {% endif %}
+    {% if video_notice %}
+    <div class="alert alert-success" role="status">{{ video_notice }}</div>
+    {% endif %}
+    {% if edit_order.source == 'subcontract_request' %}
+    <div class="partner-price-lock" role="note">
+      Клиент: {{ edit_order.client_name }}. Партнёр: {{ subcontract_partner.client_name if subcontract_partner else 'не назначен' }}.
+      Закрытую цену назначает партнёр, открытую цену для клиента — администратор.
+    </div>
+    {% endif %}
+    {% if items_for_status|default(items_prefill) %}
+    <div class="table-scroll">
+      <table class="records">
+        <thead><tr><th>Работа</th><th>{{ 'Открытая цена, ₽' if edit_order.source == 'subcontract_request' else 'Цена, ₽' }}</th>{% if edit_order.source == 'subcontract_request' %}<th>Закрытая цена, ₽</th>{% endif %}<th>Статус</th><th>Задачи</th><th>Медиа</th></tr></thead>
+        <tbody>
+          {% for item in items_for_status|default(items_prefill) %}
+          <tr id="tuning-item-row-{{ item.id }}" class="{{ 'row-removed' if item.status == 'removed' }}">
+            <td>{{ item.work_name }}</td>
+            <td class="amount{{ ' work-price-pending' if item.price_pending }}">
+              {{ (item.price|money ~ ' ₽') if not item.price_pending else ('Ждёт цены' if edit_order.source == 'subcontract_request' else 'Ждёт расчёта') }}
+            </td>
+            {% if edit_order.source == 'subcontract_request' %}
+            <td class="amount{{ ' work-price-pending' if item.partner_price is none }}">
+              {{ (item.partner_price|money ~ ' ₽') if item.partner_price is not none else 'Ждёт расчёта' }}
+            </td>
+            {% endif %}
+            <td>
+              {{ status_picker(url_for('set_tuning_item_status', order_id=edit_order.id, item_id=item.id), item.status, work_statuses, aria='Статус работы', refresh='#tuning-item-row-' ~ item.id ~ '|#tuning-hero') }}
+            </td>
+            <td class="muted">
+              <div class="tuning-item-task-actions">
+                {% if item.can_assign %}
+                <button type="button" class="btn-secondary"
+                        onclick='openAssignModal({{ url_for("assign_tuning_item", order_id=edit_order.id, item_id=item.id)|tojson }}, {{ item.work_name|tojson }})'>
+                  Поручить задачу
+                </button>
+                {% endif %}
+                <a href="{{ url_for('tuning_order_board', order_id=edit_order.id) }}#board-work-{{ item.id }}"
+                   class="btn-secondary">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2.5" y="3" width="5" height="5" rx="1"/>
+                    <rect x="2.5" y="12" width="5" height="5" rx="1"/>
+                    <rect x="12.5" y="7.5" width="5" height="5" rx="1"/>
+                    <path d="M7.5 5.5h2a2 2 0 012 2V9M7.5 14.5h2a2 2 0 002-2V11"/>
+                  </svg>
+                  Доска задач
+                </a>
+              </div>
+            </td>
+            <td class="row-actions">
+              {% set photos = work_photos_by_item.get(item.id, []) %}
+              {% if photos %}
+              <button type="button" class="icon-btn" title="Открыть фото ({{ photos|length }})"
+                      onclick='openPhotoModal({{ photos|tojson }})'>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1.6 10S4.8 4.5 10 4.5 18.4 10 18.4 10 15.2 15.5 10 15.5 1.6 10 1.6 10z"/>
+                  <circle cx="10" cy="10" r="2.4"/>
+                </svg>
+              </button>
+              {% endif %}
+              <button type="button" class="icon-btn" title="Добавить фото"
+                      onclick='openPhotoUploadModal({{ url_for("upload_tuning_item_photo", order_id=edit_order.id, item_id=item.id)|tojson }})'>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 7a1.6 1.6 0 011.6-1.6h1.1l.7-1.2h5.2l.7 1.2h1.1A1.6 1.6 0 0117 7v7a1.6 1.6 0 01-1.6 1.6H4.6A1.6 1.6 0 013 14V7z"/>
+                  <circle cx="10" cy="10.5" r="2.7"/>
+                </svg>
+              </button>
+              {% set videos = work_videos_by_item.get(item.id, []) if work_videos_by_item is defined else [] %}
+              {% if videos %}
+              <button type="button" class="icon-btn" title="Открыть видео ({{ videos|length }})"
+                      onclick='openVideoModal({{ videos|tojson }})'>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="4.5" width="12" height="11" rx="1.6"/>
+                  <path d="M14 8.3l3.6-2.4a.6.6 0 01.9.5v7.2a.6.6 0 01-.9.5L14 11.7" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              {% endif %}
+              <button type="button" class="icon-btn" title="Добавить видео (ссылка на Яндекс.Диск)"
+                      onclick='openVideoUploadModal({{ url_for("upload_tuning_item_video", order_id=edit_order.id, item_id=item.id)|tojson }})'>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="4.5" width="12" height="11" rx="1.6"/>
+                  <path d="M14 8.3l3.6-2.4a.6.6 0 01.9.5v7.2a.6.6 0 01-.9.5L14 11.7" stroke-linejoin="round"/>
+                  <path d="M8 8v4M6 10h4" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </td>
+          </tr>
+          {% if item.status != 'removed' %}
+          <tr class="labor-budget-row{{ ' row-removed' if item.status == 'removed' }}">
+            <td colspan="{{ 6 if edit_order.source == 'subcontract_request' else 5 }}">
+              {% include '_tuning_labor_budget.html' %}
+            </td>
+          </tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="hint">Добавьте работы на странице «Редактировать заказ» в меню с тремя точками.</p>
+    {% endif %}
+    <h3 id="goods">Товары</h3>
+    {% if goods_error %}<p class="alert" role="alert">{{ goods_error }}</p>{% endif %}
+    {% if goods_notice %}<p class="alert alert-success" role="status">{{ goods_notice }}</p>{% endif %}
+    <p class="hint">Меняйте порядок перетаскиванием. Состав и цены — в меню «Редактировать заказ».</p>
+    <span id="goods-sort-status" role="status"></span>
+    <div class="table-scroll"><table class="records"><thead><tr><th></th><th>Товар</th><th>Количество</th><th>Цена, ₽</th><th>Сумма, ₽</th></tr></thead>
+    <tbody id="goods-rows" data-reorder-url="{{ url_for('reorder_tuning_order_products', order_id=edit_order.id) }}">
+    {% for g in goods %}<tr data-row-id="{{ g.id }}"><td><button type="button" class="drag-handle" data-drag-handle aria-label="Перетащить товар">{{ drag_handle_icon() }}</button></td><td>{{ g.product_name }}</td><td>{{ '%g' % g.quantity }}</td><td>{{ g.unit_price|money }}</td><td>{{ (g.quantity*g.unit_price)|money }}</td></tr>{% else %}<tr><td colspan="5">Товары пока не добавлены.</td></tr>{% endfor %}
+    </tbody></table></div>
+    </div>
+  </details>
+
+  <details class="panel collapsible-panel" id="documents">
     <summary><span>Документы</span><span class="chev" aria-hidden="true"></span></summary>
     <div class="collapsible-body">
 
@@ -453,117 +549,249 @@
     </div>
   </details>
 
-  <details class="panel collapsible-panel" open>
-    <summary><span>Статусы работ</span><span class="chev" aria-hidden="true"></span></summary>
+  <details class="panel collapsible-panel" id="payments">
+    <summary><span>Платежи по заказу</span><span class="chev" aria-hidden="true"></span></summary>
     <div class="collapsible-body">
-    {% include '_tuning_assign_shift_modal.html' %}
-    {% if video_error %}
-    <div class="alert" role="alert">{{ video_error }}</div>
+    {% if payment_error %}
+    <div class="alert" role="alert">{{ payment_error }}</div>
     {% endif %}
-    {% if video_notice %}
-    <div class="alert alert-success" role="status">{{ video_notice }}</div>
+    <form action="{{ url_for('add_tuning_payment', order_id=edit_order.id) }}" method="post" class="entry-form" id="paymentForm">
+      <div class="field field-narrow field-fixed">
+        <label for="amount">Сумма платежа, ₽</label>
+        <input type="text" inputmode="decimal" id="amount" name="amount" required>
+      </div>
+      <div class="field field-narrow">
+        <label for="payment_type">Способ оплаты</label>
+        <select id="payment_type" name="payment_type" required>
+          <option value="" disabled selected>Выберите способ</option>
+          <option value="CASH">Наличные</option>
+          <option value="CARD">Безналичный</option>
+        </select>
+      </div>
+      <div class="field field-checkbox">
+        <input type="hidden" name="fiscalize_shown" value="1">
+        <label class="checkbox-inline" for="fiscalize">
+          <input type="checkbox" id="fiscalize" name="fiscalize" value="1" checked>
+          Пробить чек
+        </label>
+      </div>
+      <div class="field field-checkbox">
+        <label class="checkbox-inline" for="is_correction">
+          <input type="checkbox" id="is_correction" name="is_correction" value="1">
+          Чек коррекции
+        </label>
+      </div>
+      <div class="field field-narrow" id="paymentDateField" hidden>
+        <label for="payment_date">Дата платежа</label>
+        <input type="date" id="payment_date" name="payment_date" max="{{ today_iso }}">
+      </div>
+      <div class="field field-submit">
+        <button type="submit">Записать платёж</button>
+      </div>
+    </form>
+    {% if modulkassa_configured %}
+    <p class="hint">Способ оплаты нужен, чтобы автоматически пробить кассовый чек через МодульКассу. Если снять галочку «Пробить чек», платёж только запишется — без чека, и можно указать его дату (старые платежи). «Чек коррекции» — для платежа, который уже был принят, но чек по нему не пробили: платёж запишется указанной датой, а чек уйдёт как чек коррекции.</p>
     {% endif %}
-    {% if edit_order.source == 'subcontract_request' %}
-    <div class="partner-price-lock" role="note">
-      Клиент: {{ edit_order.client_name }}. Партнёр: {{ subcontract_partner.client_name if subcontract_partner else 'не назначен' }}.
-      Закрытую цену назначает партнёр, открытую цену для клиента — администратор.
-    </div>
-    {% endif %}
-    {% if items_for_status|default(items_prefill) %}
+    <script>
+      (function () {
+        var box = document.getElementById('is_correction');
+        var punch = document.getElementById('fiscalize');
+        var field = document.getElementById('paymentDateField');
+        var date = document.getElementById('payment_date');
+        if (!box || !field || !date) return;
+        function sync() {
+          // a correction receipt only exists together with a receipt
+          if (punch) {
+            if (!punch.checked) box.checked = false;
+            box.disabled = !punch.checked;
+          }
+          // the date is typed for a correction receipt and for an old payment
+          // recorded without a receipt (then it is optional: empty = today)
+          var manual = punch && !punch.checked;
+          field.hidden = !(box.checked || manual);
+          date.required = box.checked;
+          if (field.hidden) date.value = '';
+        }
+        box.addEventListener('change', sync);
+        if (punch) punch.addEventListener('change', sync);
+        sync();
+      })();
+    </script>
+
+    {% if payments %}
     <div class="table-scroll">
       <table class="records">
-        <thead><tr><th>Работа</th><th>{{ 'Открытая цена, ₽' if edit_order.source == 'subcontract_request' else 'Цена, ₽' }}</th>{% if edit_order.source == 'subcontract_request' %}<th>Закрытая цена, ₽</th>{% endif %}<th>Статус</th><th>Задачи</th><th>Медиа</th></tr></thead>
+        <thead>
+          <tr><th>Дата</th><th>Сумма</th><th>Способ</th><th>Чек</th><th></th></tr>
+        </thead>
         <tbody>
-          {% for item in items_for_status|default(items_prefill) %}
-          <tr id="tuning-item-row-{{ item.id }}" class="{{ 'row-removed' if item.status == 'removed' }}">
-            <td>{{ item.work_name }}</td>
-            <td class="amount{{ ' work-price-pending' if item.price_pending }}">
-              {{ (item.price|money ~ ' ₽') if not item.price_pending else ('Ждёт цены' if edit_order.source == 'subcontract_request' else 'Ждёт расчёта') }}
-            </td>
-            {% if edit_order.source == 'subcontract_request' %}
-            <td class="amount{{ ' work-price-pending' if item.partner_price is none }}">
-              {{ (item.partner_price|money ~ ' ₽') if item.partner_price is not none else 'Ждёт расчёта' }}
-            </td>
-            {% endif %}
+          {% for p in payments %}
+          <tr>
+            <td class="muted">{{ p.paid_at[:10]|ru_date }}</td>
+            <td class="amount">{{ p.amount|money }}{% if p.is_correction %} <span class="status-badge status-pending">Чек коррекции</span>{% endif %}</td>
+            <td class="muted">{{ 'Наличные' if p.payment_type == 'CASH' else ('Безналичный' if p.payment_type == 'CARD' else ('Онлайн (ЮKassa)' if p.is_online else '—')) }}</td>
             <td>
-              {{ status_picker(url_for('set_tuning_item_status', order_id=edit_order.id, item_id=item.id), item.status, work_statuses, aria='Статус работы', refresh='#tuning-item-row-' ~ item.id ~ '|#tuning-hero') }}
-            </td>
-            <td class="muted">
-              <div class="tuning-item-task-actions">
-                {% if item.can_assign %}
-                <button type="button" class="btn-secondary"
-                        onclick='openAssignModal({{ url_for("assign_tuning_item", order_id=edit_order.id, item_id=item.id)|tojson }}, {{ item.work_name|tojson }})'>
-                  Поручить задачу
-                </button>
-                {% endif %}
-                <a href="{{ url_for('tuning_order_board', order_id=edit_order.id) }}#board-work-{{ item.id }}"
-                   class="btn-secondary">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="2.5" y="3" width="5" height="5" rx="1"/>
-                    <rect x="2.5" y="12" width="5" height="5" rx="1"/>
-                    <rect x="12.5" y="7.5" width="5" height="5" rx="1"/>
-                    <path d="M7.5 5.5h2a2 2 0 012 2V9M7.5 14.5h2a2 2 0 002-2V11"/>
-                  </svg>
-                  Доска задач
-                </a>
-              </div>
+              {% if p.receipt_status %}
+              <span class="status-badge status-{{ p.receipt_status|mk_status_css }}"
+                    {% if p.receipt_status == 'failed' and p.receipt_failure_message %}title="{{ p.receipt_failure_message }}"{% endif %}>
+                {{ p.receipt_status|mk_status_label }}
+              </span>
+              {% elif p.online_receipt_pending %}
+              <span class="status-badge status-pending">Чек формируется</span>
+              {% elif p.no_receipt %}
+              <span class="hint">без чека</span>
+              {% elif p.payment_type %}
+              <span class="hint">не отправлен</span>
+              {% else %}
+              <span class="hint">—</span>
+              {% endif %}
             </td>
             <td class="row-actions">
-              {% set photos = work_photos_by_item.get(item.id, []) %}
-              {% if photos %}
-              <button type="button" class="icon-btn" title="Открыть фото ({{ photos|length }})"
-                      onclick='openPhotoModal({{ photos|tojson }})'>
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M1.6 10S4.8 4.5 10 4.5 18.4 10 18.4 10 15.2 15.5 10 15.5 1.6 10 1.6 10z"/>
-                  <circle cx="10" cy="10" r="2.4"/>
-                </svg>
-              </button>
+              {% if p.receipt_status in ('queued', 'pending') %}
+              <form action="{{ url_for('check_modulkassa_receipt', order_id=edit_order.id, payment_id=p.id) }}" method="post">
+                <button type="submit" class="btn-secondary">Проверить чек</button>
+              </form>
+              {% elif p.receipt_status == 'failed' %}
+              <form action="{{ url_for('retry_modulkassa_receipt', order_id=edit_order.id, payment_id=p.id) }}" method="post">
+                <button type="submit" class="btn-secondary">Повторить чек</button>
+              </form>
+              {% elif p.online_receipt_pending %}
+              <form action="{{ url_for('check_modulkassa_receipt', order_id=edit_order.id, payment_id=p.id) }}" method="post">
+                <button type="submit" class="btn-secondary">Найти чек</button>
+              </form>
               {% endif %}
-              <button type="button" class="icon-btn" title="Добавить фото"
-                      onclick='openPhotoUploadModal({{ url_for("upload_tuning_item_photo", order_id=edit_order.id, item_id=item.id)|tojson }})'>
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 7a1.6 1.6 0 011.6-1.6h1.1l.7-1.2h5.2l.7 1.2h1.1A1.6 1.6 0 0117 7v7a1.6 1.6 0 01-1.6 1.6H4.6A1.6 1.6 0 013 14V7z"/>
-                  <circle cx="10" cy="10.5" r="2.7"/>
-                </svg>
-              </button>
-              {% set videos = work_videos_by_item.get(item.id, []) if work_videos_by_item is defined else [] %}
-              {% if videos %}
-              <button type="button" class="icon-btn" title="Открыть видео ({{ videos|length }})"
-                      onclick='openVideoModal({{ videos|tojson }})'>
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="4.5" width="12" height="11" rx="1.6"/>
-                  <path d="M14 8.3l3.6-2.4a.6.6 0 01.9.5v7.2a.6.6 0 01-.9.5L14 11.7" stroke-linejoin="round"/>
-                </svg>
-              </button>
+              {% if p.receipt_pdf_available %}
+              <a href="{{ url_for('admin_modulkassa_receipt_pdf', order_id=edit_order.id, payment_id=p.id) }}"
+                 target="_blank" rel="noopener" class="btn-secondary">PDF чека</a>
               {% endif %}
-              <button type="button" class="icon-btn" title="Добавить видео (ссылка на Яндекс.Диск)"
-                      onclick='openVideoUploadModal({{ url_for("upload_tuning_item_video", order_id=edit_order.id, item_id=item.id)|tojson }})'>
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="4.5" width="12" height="11" rx="1.6"/>
-                  <path d="M14 8.3l3.6-2.4a.6.6 0 01.9.5v7.2a.6.6 0 01-.9.5L14 11.7" stroke-linejoin="round"/>
-                  <path d="M8 8v4M6 10h4" stroke-linecap="round"/>
-                </svg>
-              </button>
+              <form action="{{ url_for('delete_tuning_payment', order_id=edit_order.id, payment_id=p.id) }}" method="post"
+                    onsubmit="return confirm('Удалить этот платёж?');">
+                <button type="submit" class="icon-btn danger" title="Удалить">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 5l10 10M15 5L5 15"/>
+                  </svg>
+                </button>
+              </form>
             </td>
           </tr>
-          {% if item.status != 'removed' %}
-          <tr class="labor-budget-row{{ ' row-removed' if item.status == 'removed' }}">
-            <td colspan="{{ 6 if edit_order.source == 'subcontract_request' else 5 }}">
-              {% include '_tuning_labor_budget.html' %}
-            </td>
-          </tr>
-          {% endif %}
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
-    <p class="hint">Сначала добавьте и сохраните работы ниже.</p>
+    <p class="hint">Платежей пока нет.</p>
+    {% endif %}
+<h3>Выставить счёт и онлайн-платежи</h3>
+    {% if yookassa_error %}
+    <div class="alert">
+      <strong>Не удалось создать платёж в ЮKassa:</strong> {{ yookassa_error }}
+    </div>
+    {% endif %}
+    {% if yookassa_notice %}
+    <div class="alert" role="status">{{ yookassa_notice }}</div>
+    {% endif %}
+    {% if not yookassa_configured %}
+    <div class="alert">
+      <strong>ЮKassa не подключена.</strong> На хостинге нужно задать переменные окружения
+      <code>YOOKASSA_SHOP_ID</code> и <code>YOOKASSA_SECRET_KEY</code>.
+    </div>
+    {% else %}
+      <form action="{{ url_for('create_yookassa_payment', order_id=edit_order.id) }}" method="post" class="entry-form">
+        <div class="field field-narrow field-fixed">
+          <label for="yookassa_amount">Сумма счёта, ₽</label>
+          <input type="text" inputmode="decimal" id="yookassa_amount" name="amount"
+                 value="{{ '%.0f'|format(remaining) }}" required oninput="updateYookassaSubmitState()">
+        </div>
+        <div class="field field-submit" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="btn-secondary"
+                  onclick="setYookassaAmount('{{ '%.2f'|format(edit_order.total * 0.7) }}')">
+            70% от заказа
+          </button>
+          <button type="button" class="btn-secondary"
+                  onclick="setYookassaAmount('{{ '%.2f'|format(edit_order.total) }}')">
+            100% от заказа
+          </button>
+          <button type="submit" id="yookassa_submit_btn">Выставить счёт</button>
+        </div>
+      </form>
+      {% if remaining <= 0 %}
+      <p class="hint" style="margin-top:10px;">По текущим данным заказ уже полностью оплачен — новый счёт всё равно можно выставить вручную, если нужно.</p>
+      {% endif %}
+
+      {% if goods %}
+      <form action="{{ url_for('create_yookassa_goods_payment', order_id=edit_order.id) }}" method="post"
+            style="margin-top:16px; padding-top:16px; border-top:1px solid var(--hairline);">
+        <p class="hint" style="margin:0 0 10px;">
+          Отдельный счёт только на товары заказа — в чек попадёт каждый товар отдельной строкой
+          (название, количество, цена), а не общая «оплата заказа».
+        </p>
+        <button type="submit" class="btn-secondary">Выставить счёт на товары — {{ goods_subtotal|money }} ₽</button>
+      </form>
+      {% endif %}
+    {% endif %}
+
+    {% if yookassa_payments %}
+    <div class="table-scroll" style="margin-top:16px;">
+      <table class="records">
+        <thead><tr><th>Дата</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
+        <tbody>
+          {% for yp in yookassa_payments %}
+          <tr>
+            <td class="muted">{{ yp.created_at[:10]|ru_date }}</td>
+            <td class="amount">{{ yp.amount|money }}</td>
+            <td><span class="status-badge status-{{ yp.status }}">{{ yp.status|yookassa_status_label }}</span>{% if yp.expires_at and yp.status == 'pending' %} <small class="muted">до {{ yp.expires_at[8:10] }}.{{ yp.expires_at[5:7] }}</small>{% endif %}</td>
+            <td class="row-actions">
+              {% if yp.status not in ('succeeded', 'canceled') %}
+              <a href="{{ yp.confirmation_url }}" target="_blank" rel="noopener" class="btn-secondary">Ссылка на оплату</a>
+              <form action="{{ url_for('check_yookassa_payment', order_id=edit_order.id, payment_id=yp.id) }}" method="post">
+                <button type="submit" class="btn-secondary">Проверить оплату</button>
+              </form>
+              {% endif %}
+              {% if yp.status != 'succeeded' %}
+              <form action="{{ url_for('delete_yookassa_payment', order_id=edit_order.id, payment_id=yp.id) }}" method="post"
+                    onsubmit="return confirm('Удалить этот счёт?');">
+                <button type="submit" class="icon-btn danger" title="Удалить">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 5l10 10M15 5L5 15"/>
+                  </svg>
+                </button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
     {% endif %}
     </div>
   </details>
 
-  <details class="panel collapsible-panel" id="goods" open>
+  {% if events_panel %}{% include '_order_events_panel.html' %}{% endif %}
+  {% if request_photos %}
+  <section class="panel" aria-label="Фотография из заявки">
+    <h2>Фотография из заявки</h2>
+    {% for photo in request_photos %}
+    <a href="{{ url_for('tuning_request_photo', photo_id=photo.id) }}" target="_blank" rel="noopener">
+      <img src="{{ url_for('tuning_request_photo', photo_id=photo.id) }}" alt="{{ photo.original_name }}" width="240" height="180" loading="lazy" style="max-width:100%;object-fit:contain">
+    </a>
+    <p>{{ photo.original_name }}</p>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+
+
+  {% endif %}
+  {% if not edit_order or edit_mode %}
+  {% if edit_order %}
+  <div class="panel" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+    {{ status_picker(url_for('set_tuning_order_status', order_id=edit_order.id), edit_order.status, order_statuses, aria='Статус заказа') }}
+    <div><span class="k">Условия оплаты</span><button type="button" class="tuning-terms-trigger" id="tuning-terms-open" aria-haspopup="dialog">{{ payment_terms_label }}</button></div>
+  </div>
+  {% include '_tuning_payment_terms.html' %}
+  {% endif %}
+  {% if edit_order %}  <details class="panel collapsible-panel" id="goods" open>
     <summary><span>Товары</span><span class="chev" aria-hidden="true"></span></summary>
     <div class="collapsible-body">
     {% if goods_error %}
@@ -739,353 +967,11 @@
     </div>
   </details>
 
-  <details class="panel collapsible-panel" id="payments" open>
-    <summary><span>Платежи по заказу</span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="collapsible-body">
-    {% if payment_error %}
-    <div class="alert" role="alert">{{ payment_error }}</div>
-    {% endif %}
-    <form action="{{ url_for('add_tuning_payment', order_id=edit_order.id) }}" method="post" class="entry-form" id="paymentForm">
-      <div class="field field-narrow field-fixed">
-        <label for="amount">Сумма платежа, ₽</label>
-        <input type="text" inputmode="decimal" id="amount" name="amount" required>
-      </div>
-      <div class="field field-narrow">
-        <label for="payment_type">Способ оплаты</label>
-        <select id="payment_type" name="payment_type" required>
-          <option value="" disabled selected>Выберите способ</option>
-          <option value="CASH">Наличные</option>
-          <option value="CARD">Безналичный</option>
-        </select>
-      </div>
-      <div class="field field-checkbox">
-        <input type="hidden" name="fiscalize_shown" value="1">
-        <label class="checkbox-inline" for="fiscalize">
-          <input type="checkbox" id="fiscalize" name="fiscalize" value="1" checked>
-          Пробить чек
-        </label>
-      </div>
-      <div class="field field-checkbox">
-        <label class="checkbox-inline" for="is_correction">
-          <input type="checkbox" id="is_correction" name="is_correction" value="1">
-          Чек коррекции
-        </label>
-      </div>
-      <div class="field field-narrow" id="paymentDateField" hidden>
-        <label for="payment_date">Дата платежа</label>
-        <input type="date" id="payment_date" name="payment_date" max="{{ today_iso }}">
-      </div>
-      <div class="field field-submit">
-        <button type="submit">Записать платёж</button>
-      </div>
-    </form>
-    {% if modulkassa_configured %}
-    <p class="hint">Способ оплаты нужен, чтобы автоматически пробить кассовый чек через МодульКассу. Если снять галочку «Пробить чек», платёж только запишется — без чека, и можно указать его дату (старые платежи). «Чек коррекции» — для платежа, который уже был принят, но чек по нему не пробили: платёж запишется указанной датой, а чек уйдёт как чек коррекции.</p>
-    {% endif %}
-    <script>
-      (function () {
-        var box = document.getElementById('is_correction');
-        var punch = document.getElementById('fiscalize');
-        var field = document.getElementById('paymentDateField');
-        var date = document.getElementById('payment_date');
-        if (!box || !field || !date) return;
-        function sync() {
-          // a correction receipt only exists together with a receipt
-          if (punch) {
-            if (!punch.checked) box.checked = false;
-            box.disabled = !punch.checked;
-          }
-          // the date is typed for a correction receipt and for an old payment
-          // recorded without a receipt (then it is optional: empty = today)
-          var manual = punch && !punch.checked;
-          field.hidden = !(box.checked || manual);
-          date.required = box.checked;
-          if (field.hidden) date.value = '';
-        }
-        box.addEventListener('change', sync);
-        if (punch) punch.addEventListener('change', sync);
-        sync();
-      })();
-    </script>
-
-    {% if payments %}
-    <div class="table-scroll">
-      <table class="records">
-        <thead>
-          <tr><th>Дата</th><th>Сумма</th><th>Способ</th><th>Чек</th><th></th></tr>
-        </thead>
-        <tbody>
-          {% for p in payments %}
-          <tr>
-            <td class="muted">{{ p.paid_at[:10]|ru_date }}</td>
-            <td class="amount">{{ p.amount|money }}{% if p.is_correction %} <span class="status-badge status-pending">Чек коррекции</span>{% endif %}</td>
-            <td class="muted">{{ 'Наличные' if p.payment_type == 'CASH' else ('Безналичный' if p.payment_type == 'CARD' else ('Онлайн (ЮKassa)' if p.is_online else '—')) }}</td>
-            <td>
-              {% if p.receipt_status %}
-              <span class="status-badge status-{{ p.receipt_status|mk_status_css }}"
-                    {% if p.receipt_status == 'failed' and p.receipt_failure_message %}title="{{ p.receipt_failure_message }}"{% endif %}>
-                {{ p.receipt_status|mk_status_label }}
-              </span>
-              {% elif p.online_receipt_pending %}
-              <span class="status-badge status-pending">Чек формируется</span>
-              {% elif p.no_receipt %}
-              <span class="hint">без чека</span>
-              {% elif p.payment_type %}
-              <span class="hint">не отправлен</span>
-              {% else %}
-              <span class="hint">—</span>
-              {% endif %}
-            </td>
-            <td class="row-actions">
-              {% if p.receipt_status in ('queued', 'pending') %}
-              <form action="{{ url_for('check_modulkassa_receipt', order_id=edit_order.id, payment_id=p.id) }}" method="post">
-                <button type="submit" class="btn-secondary">Проверить чек</button>
-              </form>
-              {% elif p.receipt_status == 'failed' %}
-              <form action="{{ url_for('retry_modulkassa_receipt', order_id=edit_order.id, payment_id=p.id) }}" method="post">
-                <button type="submit" class="btn-secondary">Повторить чек</button>
-              </form>
-              {% elif p.online_receipt_pending %}
-              <form action="{{ url_for('check_modulkassa_receipt', order_id=edit_order.id, payment_id=p.id) }}" method="post">
-                <button type="submit" class="btn-secondary">Найти чек</button>
-              </form>
-              {% endif %}
-              {% if p.receipt_pdf_available %}
-              <a href="{{ url_for('admin_modulkassa_receipt_pdf', order_id=edit_order.id, payment_id=p.id) }}"
-                 target="_blank" rel="noopener" class="btn-secondary">PDF чека</a>
-              {% endif %}
-              <form action="{{ url_for('delete_tuning_payment', order_id=edit_order.id, payment_id=p.id) }}" method="post"
-                    onsubmit="return confirm('Удалить этот платёж?');">
-                <button type="submit" class="icon-btn danger" title="Удалить">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 5l10 10M15 5L5 15"/>
-                  </svg>
-                </button>
-              </form>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="hint">Платежей пока нет.</p>
-    {% endif %}
-    </div>
-  </details>
-
-  <details class="panel collapsible-panel" open>
-    <summary><span>Оплата через ЮKassa</span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="collapsible-body">
-    {% if yookassa_error %}
-    <div class="alert">
-      <strong>Не удалось создать платёж в ЮKassa:</strong> {{ yookassa_error }}
-    </div>
-    {% endif %}
-    {% if yookassa_notice %}
-    <div class="alert" role="status">{{ yookassa_notice }}</div>
-    {% endif %}
-    {% if not yookassa_configured %}
-    <div class="alert">
-      <strong>ЮKassa не подключена.</strong> На хостинге нужно задать переменные окружения
-      <code>YOOKASSA_SHOP_ID</code> и <code>YOOKASSA_SECRET_KEY</code>.
-    </div>
-    {% else %}
-      <form action="{{ url_for('create_yookassa_payment', order_id=edit_order.id) }}" method="post" class="entry-form">
-        <div class="field field-narrow field-fixed">
-          <label for="yookassa_amount">Сумма счёта, ₽</label>
-          <input type="text" inputmode="decimal" id="yookassa_amount" name="amount"
-                 value="{{ '%.0f'|format(remaining) }}" required oninput="updateYookassaSubmitState()">
-        </div>
-        <div class="field field-submit" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <button type="button" class="btn-secondary"
-                  onclick="setYookassaAmount('{{ '%.2f'|format(edit_order.total * 0.7) }}')">
-            70% от заказа
-          </button>
-          <button type="button" class="btn-secondary"
-                  onclick="setYookassaAmount('{{ '%.2f'|format(edit_order.total) }}')">
-            100% от заказа
-          </button>
-          <button type="submit" id="yookassa_submit_btn">Выставить счёт</button>
-        </div>
-      </form>
-      {% if remaining <= 0 %}
-      <p class="hint" style="margin-top:10px;">По текущим данным заказ уже полностью оплачен — новый счёт всё равно можно выставить вручную, если нужно.</p>
-      {% endif %}
-
-      {% if goods %}
-      <form action="{{ url_for('create_yookassa_goods_payment', order_id=edit_order.id) }}" method="post"
-            style="margin-top:16px; padding-top:16px; border-top:1px solid var(--hairline);">
-        <p class="hint" style="margin:0 0 10px;">
-          Отдельный счёт только на товары заказа — в чек попадёт каждый товар отдельной строкой
-          (название, количество, цена), а не общая «оплата заказа».
-        </p>
-        <button type="submit" class="btn-secondary">Выставить счёт на товары — {{ goods_subtotal|money }} ₽</button>
-      </form>
-      {% endif %}
-    {% endif %}
-
-    {% if yookassa_payments %}
-    <div class="table-scroll" style="margin-top:16px;">
-      <table class="records">
-        <thead><tr><th>Дата</th><th>Сумма</th><th>Статус</th><th></th></tr></thead>
-        <tbody>
-          {% for yp in yookassa_payments %}
-          <tr>
-            <td class="muted">{{ yp.created_at[:10]|ru_date }}</td>
-            <td class="amount">{{ yp.amount|money }}</td>
-            <td><span class="status-badge status-{{ yp.status }}">{{ yp.status|yookassa_status_label }}</span>{% if yp.expires_at and yp.status == 'pending' %} <small class="muted">до {{ yp.expires_at[8:10] }}.{{ yp.expires_at[5:7] }}</small>{% endif %}</td>
-            <td class="row-actions">
-              {% if yp.status not in ('succeeded', 'canceled') %}
-              <a href="{{ yp.confirmation_url }}" target="_blank" rel="noopener" class="btn-secondary">Ссылка на оплату</a>
-              <form action="{{ url_for('check_yookassa_payment', order_id=edit_order.id, payment_id=yp.id) }}" method="post">
-                <button type="submit" class="btn-secondary">Проверить оплату</button>
-              </form>
-              {% endif %}
-              {% if yp.status != 'succeeded' %}
-              <form action="{{ url_for('delete_yookassa_payment', order_id=edit_order.id, payment_id=yp.id) }}" method="post"
-                    onsubmit="return confirm('Удалить этот счёт?');">
-                <button type="submit" class="icon-btn danger" title="Удалить">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 5l10 10M15 5L5 15"/>
-                  </svg>
-                </button>
-              </form>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% endif %}
-    </div>
-  </details>
-
-  {% if events_panel %}{% include '_order_events_panel.html' %}{% endif %}
-  {% if request_photos %}
-  <section class="panel" aria-label="Фотография из заявки">
-    <h2>Фотография из заявки</h2>
-    {% for photo in request_photos %}
-    <a href="{{ url_for('tuning_request_photo', photo_id=photo.id) }}" target="_blank" rel="noopener">
-      <img src="{{ url_for('tuning_request_photo', photo_id=photo.id) }}" alt="{{ photo.original_name }}" width="240" height="180" loading="lazy" style="max-width:100%;object-fit:contain">
-    </a>
-    <p>{{ photo.original_name }}</p>
-    {% endfor %}
-  </section>
-  {% endif %}
-
-  <details class="panel collapsible-panel" id="notes">
-    <summary>
-      <span>Заметки{% if notes %} ({{ notes|length }}){% endif %}</span>
-      <span class="chev" aria-hidden="true"></span>
-    </summary>
-    <div class="collapsible-body">
-      {% if notes %}
-      {% for note in notes %}
-      <div class="note-card">
-        <div class="note-meta">
-          <span class="term">{{ note.author_name or 'Неизвестный автор' }}</span>
-          <span class="muted">{{ note.created_at[:10]|ru_date }} {{ note.created_at[11:] }}</span>
-          <span class="row-actions" style="margin-left:auto;">
-            <form action="{{ url_for('delete_tuning_order_note', order_id=edit_order.id, note_id=note.id) }}" method="post"
-                  onsubmit="return confirm('Удалить эту заметку?');">
-              <button type="submit" class="icon-btn danger" title="Удалить заметку">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M5 5l10 10M15 5L5 15"/>
-                </svg>
-              </button>
-            </form>
-          </span>
-        </div>
-        <p class="note-text">{{ note.text }}</p>
-
-        {% if note.reminders %}
-        <ul class="note-reminders">
-          {% for r in note.reminders %}
-          <li>
-            {% if r.sent_at %}
-            <span class="status-badge status-defect-resolved">Отправлено</span>
-            {% else %}
-            <span class="status-badge status-defect-new">Ожидает</span>
-            {% endif %}
-            {{ r.remind_recipient_name or 'Неизвестный' }} — {{ r.remind_at[:10]|ru_date }} {{ r.remind_at[11:] }}
-            {% if not r.sent_at %}
-            <span class="row-actions" style="display:inline-flex;">
-              <form action="{{ url_for('cancel_note_reminder', order_id=edit_order.id, note_id=note.id, reminder_id=r.id) }}"
-                    method="post">
-                <button type="submit" class="icon-btn danger" title="Отменить напоминание">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 5l10 10M15 5L5 15"/>
-                  </svg>
-                </button>
-              </form>
-            </span>
-            {% endif %}
-          </li>
-          {% endfor %}
-        </ul>
-        {% endif %}
-
-        <form action="{{ url_for('add_note_reminder', order_id=edit_order.id, note_id=note.id) }}" method="post" class="entry-form">
-          <div class="field note-reminder-recipient-field">
-            <label for="remind_recipient_{{ note.id }}">Напомнить сотруднику</label>
-            <div class="combo-field" data-combo>
-              <input type="text" id="remind_recipient_{{ note.id }}"
-                     class="combo-input" data-combo-input
-                     placeholder="Начните вводить имя…" autocomplete="off"
-                     role="combobox" aria-autocomplete="list">
-              <input type="hidden" name="remind_recipient" data-combo-value>
-              <div class="combo-dropdown hidden" data-combo-dropdown>
-                <p class="combo-empty hidden" data-combo-empty>Сотрудник не найден.</p>
-                {% for recipient in reminder_recipients %}
-                <div class="combo-option reminder-recipient-option"
-                     data-value="{{ recipient.value }}"
-                     data-label="{{ recipient.name }}"
-                     data-search="{{ (recipient.name ~ ' ' ~ recipient.subtitle ~ ' ' ~ recipient.telegram_username)|lower }}">
-                  <span class="combo-option-name">
-                    <strong>{{ recipient.name }}</strong>
-                    <small>{{ recipient.subtitle }}</small>
-                  </span>
-                  <span class="reminder-telegram-state{{ ' is-linked' if recipient.telegram_linked }}">
-                    {% if recipient.telegram_username %}@{{ recipient.telegram_username }}{% elif recipient.telegram_linked %}Telegram подключён{% else %}Нет Telegram{% endif %}
-                  </span>
-                </div>
-                {% endfor %}
-              </div>
-            </div>
-          </div>
-          <div class="field field-narrow">
-            <label>&nbsp;</label>
-            <input type="datetime-local" name="remind_at" required>
-          </div>
-          <div class="field field-submit">
-            <button type="submit" class="btn-secondary">Напомнить</button>
-          </div>
-        </form>
-      </div>
-      {% endfor %}
-      {% else %}
-      <p class="hint">Заметок пока нет.</p>
-      {% endif %}
-
-      <form action="{{ url_for('add_tuning_order_note', order_id=edit_order.id) }}" method="post" class="entry-form" style="margin-top:14px;">
-        <div class="field field-wide">
-          <label for="note_text">Новая заметка</label>
-          <textarea id="note_text" name="text" rows="2" required></textarea>
-        </div>
-        <div class="field field-submit">
-          <button type="submit">Добавить заметку</button>
-        </div>
-      </form>
-    </div>
-  </details>
-  {% endif %}
-
+{% endif %}
   <details class="panel form-panel collapsible-panel" open>
     <summary><span>{{ 'Редактировать субподряд' if edit_order and edit_order.source == 'subcontract_request' else 'Редактировать заказ' if edit_order else 'Новый заказ в тюнинг-центр' }}</span><span class="chev" aria-hidden="true"></span></summary>
     <div class="collapsible-body">
-    <form action="{{ url_for('edit_tuning_order', order_id=edit_order.id) if edit_order else url_for('add_tuning_order') }}"
+    <form action="{{ url_for('tuning_order_edit_fields', order_id=edit_order.id) if edit_order else url_for('add_tuning_order') }}"
           method="post" class="entry-form" id="tuning-form">
       {% set selected_equipment_type = form_values.equipment_type if form_values and form_values.equipment_type else 'boat' %}
 
@@ -1389,6 +1275,7 @@
     </div>
   </details>
 
+  {% endif %}
   <div id="photo-modal" class="photo-modal hidden" onclick="if (event.target === this) closePhotoModal();">
     <div class="photo-modal-inner">
       <button type="button" class="photo-modal-close" onclick="closePhotoModal()" aria-label="Закрыть">
@@ -1658,6 +1545,7 @@
       </form>
     </section>
   </div>
+{% if edit_order and not edit_mode %}{% include '_tuning_order_dealer_dialogs.html' %}<script src="{{ url_for('static', filename='tuning-order-menu.js') }}" defer></script>{% endif %}
 </main>
 
 <script>
@@ -2218,6 +2106,7 @@ function removeBoatMotorRow(btn) {
 }
 
 function updateOrderTotal() {
+  if (!document.getElementById("tuning-form")) return;
   // Goods are saved immediately through their own "Товары" mini-form
   // (not part of this work-items submit), so their total is baked in here
   // as a constant rather than read from any live input on this page —
@@ -2286,6 +2175,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 function updateEquipmentFields() {
+  if (!document.getElementById("tuning-form")) return;
   var selected = document.querySelector('input[name="equipment_type"]:checked');
   var kind = selected ? selected.value : 'boat';
   var motorOnly = kind === 'motor';
@@ -2365,7 +2255,7 @@ document.addEventListener('DOMContentLoaded', updateYookassaSubmitState);
 <script src="{{ url_for('static', filename='status-picker.js') }}"></script>
 {% if edit_order %}<script src="{{ url_for('static', filename='tuning-payment-terms.js') }}" defer></script>{% endif %}
 
-{% include '_tuning_work_variants.html' %}
-<script src="{{ url_for('static', filename='tuning_work_variants.js') }}"></script>
+{% if not edit_order or edit_mode %}{% include '_tuning_work_variants.html' %}
+<script src="{{ url_for('static', filename='tuning_work_variants.js') }}"></script>{% endif %}
 </body>
 </html>

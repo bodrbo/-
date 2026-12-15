@@ -126,7 +126,7 @@ class TuningOrderContactMethodTests(unittest.TestCase):
             "/tuning/add", data=self.base_form(preferred_contact_method="max")
         )
         order_id, _client_id = self.order_id_for_phone()
-        page = self.client.get(f"/tuning/edit/{order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{order_id}/edit-fields").get_data(as_text=True)
         self.assertIn('<option value="max" selected>MAX</option>', page)
         self.assertIn('name="preferred_contact_method"', page)
 
@@ -142,7 +142,7 @@ class TuningOrderContactMethodTests(unittest.TestCase):
         self.client.post("/tuning/add", data=second_form)
         # ...changes what the FIRST order's card shows too, since it's the
         # same client's attribute, not something private to either order
-        page = self.client.get(f"/tuning/edit/{order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{order_id}/edit-fields").get_data(as_text=True)
         self.assertIn('<option value="telegram" selected>Telegram</option>', page)
 
     def test_webhook_style_client_resolution_never_touches_the_channel(self):
