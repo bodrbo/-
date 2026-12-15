@@ -218,6 +218,8 @@ def enabled_module_set(tenant_row):
 def module_for_request(blueprint_name, path):
     """Which toggleable module a request belongs to, or None if it's core
     (always allowed regardless of a tenant's enabled set)."""
+    if path == '/services/tuning':
+        return 'tuning'
     if blueprint_name:
         for module_key, blueprints in DEMO_MODULE_BLUEPRINTS.items():
             if blueprint_name in blueprints:

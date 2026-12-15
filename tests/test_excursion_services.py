@@ -91,8 +91,38 @@ class ExcursionServicesIntegrationTests(unittest.TestCase):
             demo_session["demo_tenant_modules"] = "excursions"
 
     def test_services_require_admin_login(self):
+        self.assertEqual(self.client.get('/services/tuning').status_code, 302)
         self.assertEqual(self.client.get("/services").status_code, 302)
         self.assertEqual(self.client.post("/services", data={}).status_code, 302)
+
+    def test_services_have_two_workspaces_and_excursion_categories_stay_inside(self):
+        self.login()
+        for section in ('group', 'individual', 'goods'):
+            response = self.client.get('/services?section=' + section)
+            self.assertEqual(response.status_code, 200)
+            html = response.get_data(as_text=True)
+            self.assertIn('aria-label="Направления услуг"', html)
+            self.assertIn('href="/services/tuning"', html)
+            self.assertIn('aria-label="Категории экскурсионных услуг"', html)
+        response = self.client.get('/services/tuning')
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn('Услуги тюнинга пока не добавлены', html)
+        self.assertNotIn('id="new-service"', html)
+        self.assertNotIn('Категории экскурсионных услуг', html)
+
+    def test_service_workspaces_follow_demo_modules(self):
+        self.login_demo()
+        self.assertEqual(self.client.get('/services/tuning').status_code, 404)
+        self.assertNotIn('href="/services/tuning"', self.client.get('/services').get_data(as_text=True))
+        with self.client.session_transaction() as session:
+            session['demo_tenant_modules'] = 'tuning'
+        response = self.client.get('/services/tuning')
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn('Услуги тюнинга пока не добавлены', html)
+        self.assertNotIn('href="/services"', html)
+        self.assertEqual(self.client.get('/services').status_code, 404)
 
     def test_demo_hides_tripster_and_ignores_submitted_tripster_id(self):
         self.login_demo()
@@ -148,7 +178,7 @@ class ExcursionServicesIntegrationTests(unittest.TestCase):
         response = self.client.get("/services")
         html = response.get_data(as_text=True)
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Экскурсионные продукты", html)
+        self.assertIn('aria-label="Направления услуг"', html)
         self.assertIn("Малый тур", html)
         self.assertNotIn('value="Индивидуальная аренда 2 часа"', html)
         self.assertIn("Цена за гостя, ₽", html)

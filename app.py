@@ -6362,6 +6362,7 @@ app.register_blueprint(
     create_excursion_services_blueprint(
         get_db=get_db,
         access_required=excursion_manager_or_admin_required,
+        tuning_access_required=admin_login_required,
         is_manager_view=_is_customer_manager,
         boats=fleet_boats_for_db,
     )

@@ -61,13 +61,15 @@
     <span class="nav-label">Расписание</span>
   </a>
   {% endif %}
-  {% if demo_module_enabled('excursions') %}
-  <a href="{{ url_for('excursion_services.index') }}" class="{{ 'active' if active_page == 'services' }}">
+  {% if demo_module_enabled('excursions') or demo_module_enabled('tuning') %}
+  <a href="{{ url_for('excursion_services.index' if demo_module_enabled('excursions') else 'excursion_services.tuning') }}" class="{{ 'active' if active_page == 'services' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 4.5h14v11H3zM6 8h8M6 11h5"/><circle cx="14.5" cy="13.5" r="1"/>
     </svg>
     <span class="nav-label">Услуги</span>
   </a>
+  {% endif %}
+  {% if demo_module_enabled('excursions') %}
   {% if not is_demo_tenant %}
   <a href="{{ url_for('trips_index') }}" class="{{ 'active' if active_page == 'trips' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">

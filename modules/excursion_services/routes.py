@@ -6,8 +6,16 @@ from . import repository, services
 from .constants import ACTIVITY_TYPES, SERVICE_TYPES
 
 
-def create_blueprint(get_db, access_required, is_manager_view, boats):
+def create_blueprint(get_db, access_required, is_manager_view, boats, tuning_access_required):
     blueprint = Blueprint("excursion_services", __name__)
+
+    @blueprint.route("/services/tuning")
+    @tuning_access_required
+    def tuning():
+        return render_template(
+            "excursion_services/index.html", active_page="services",
+            service_workspace="tuning", manager_view=False,
+        )
 
     def request_boats(db):
         return boats(db) if callable(boats) else boats
@@ -32,6 +40,7 @@ def create_blueprint(get_db, access_required, is_manager_view, boats):
         catalog = repository.list_services(db)
         return render_template(
             "excursion_services/index.html",
+            service_workspace="excursions",
             services=[
                 service for service in catalog
                 if service["service_type"] == section

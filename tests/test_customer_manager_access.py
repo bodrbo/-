@@ -135,6 +135,13 @@ class CustomerManagerAccessTests(unittest.TestCase):
         )
         return client.lastrowid
 
+    def test_manager_cannot_open_tuning_services(self):
+        self.login_as_manager()
+        response = self.client.get('/services')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('href="/services/tuning"', response.get_data(as_text=True))
+        self.assertEqual(self.client.get('/services/tuning').status_code, 302)
+
     def login_as_manager(self):
         with self.client.session_transaction() as session:
             session.clear()

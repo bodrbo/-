@@ -26,7 +26,7 @@
     </div>
     {% include '_admin_main_nav.html' %}
     <div class="title-block">
-      <span class="kicker">{{ 'Менеджер по работе с клиентами' if manager_view else 'Экскурсионные продукты' }}</span>
+      <span class="kicker">{{ 'Менеджер по работе с клиентами' if manager_view else 'Тюнинг' if service_workspace == 'tuning' else 'Экскурсии' }}</span>
       <h1>Услуги</h1>
     </div>
     <div class="topbar-actions">
@@ -36,11 +36,26 @@
 </header>
 
 <main class="wrap excursion-services-page">
+  <nav class="sub-tabs" aria-label="Направления услуг">
+    {% if demo_module_enabled('excursions') %}
+    <a href="{{ url_for('excursion_services.index') }}" class="{{ 'active' if service_workspace == 'excursions' }}" {% if service_workspace == 'excursions' %}aria-current="page"{% endif %}>Экскурсии</a>
+    {% endif %}
+    {% if not manager_view and demo_module_enabled('tuning') %}
+    <a href="{{ url_for('excursion_services.tuning') }}" class="{{ 'active' if service_workspace == 'tuning' }}" {% if service_workspace == 'tuning' %}aria-current="page"{% endif %}>Тюнинг</a>
+    {% endif %}
+  </nav>
+
+  {% if service_workspace == 'tuning' %}
+  <section class="panel empty-state">
+    {% include '_empty_state_logo.html' %}
+    <div class="t">Услуги тюнинга пока не добавлены</div>
+  </section>
+  {% else %}
   {% if notice %}
   <div class="excursion-services-notice excursion-services-notice-{{ notice.type }}" role="status">{{ notice.message }}</div>
   {% endif %}
 
-  <nav class="sub-tabs excursion-service-tabs" aria-label="Категории услуг">
+  <nav class="sub-tabs excursion-service-tabs" aria-label="Категории экскурсионных услуг">
     {% for value, label in service_types.items() %}
     <a href="{{ url_for('excursion_services.index', section=value) }}" class="{{ 'active' if section == value }}">
       <span>{{ label }}</span><b>{{ service_counts[value] }}</b>
@@ -270,6 +285,7 @@
     </div>
     {% endfor %}
   </section>
+  {% endif %}
   {% endif %}
 </main>
 
