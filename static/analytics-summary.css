@@ -11,10 +11,7 @@
 .summary-metrics .hint { margin: 6px 0 0; }
 .summary-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
 .summary-layout > .panel { min-width: 0; }
-.summary-direction-panel { grid-column: 1 / -1; }
 .summary-layout h2 { margin-top: 0; }
-.summary-business td:not(:first-child), .summary-business th:not(:first-child) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.summary-business tfoot { border-top: 2px solid var(--hairline); }
 .summary-negative { color: var(--danger) !important; }
 .summary-chart { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 .summary-donut { position: relative; width: 220px; max-width: 100%; margin: 0 auto; flex-shrink: 0; }

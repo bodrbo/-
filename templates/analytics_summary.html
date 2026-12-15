@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Боцман">
-<link rel="stylesheet" href="{{ url_for('static', filename='analytics-summary.css', v='3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='analytics-summary.css', v='4') }}">
 </head>
 <body>
 
@@ -101,19 +101,13 @@
     </form>
   </details>
   <p class="hint summary-accounting-note">Банковские операции и платежи по заказам учитываются отдельными записями. Если одни деньги внесены в оба источника, итог может содержать повтор. <a href="#summary-method">Как считаются показатели</a></p>
+  {% if not selected %}<p class="hint">Выберите хотя бы одно направление в фильтрах.</p>{% endif %}
   <div class="totals-grid summary-metrics">
     <a class="panel total-card" href="{{ summary_link(detail='income') }}#summary-details"><span class="k">Общая выручка</span><span class="v">{{ totals.income|money }} ₽</span><span class="hint">Расшифровать доходы →</span></a>
     <a class="panel total-card" href="{{ summary_link(detail='expense') }}#summary-details"><span class="k">Операционные расходы</span><span class="v">{{ totals.expense|money }} ₽</span><span class="hint">Расшифровать расходы →</span></a>
     <a class="panel total-card total-card-grand" href="{{ summary_link(detail='profit') }}#summary-details"><span class="k">Операционная прибыль</span><span class="v {{ 'summary-negative' if totals.profit < 0 }}">{{ totals.profit|money }} ₽</span><span class="hint">Выручка − операционные расходы →</span></a>
   </div>
   <div class="summary-layout">
-    <section class="panel summary-direction-panel">
-      <h2>По направлениям</h2>
-      <div class="table-scroll"><table class="records summary-business"><thead><tr><th>Направление</th><th>Выручка</th><th>Расходы</th><th>Прибыль</th></tr></thead><tbody>
-      {% for d in totals.directions %}<tr><td>{{ d.label }}</td><td><a href="{{ summary_link(detail='income', business=d.key) }}#summary-details">{{ d.income|money }} ₽</a></td><td><a href="{{ summary_link(detail='expense', business=d.key) }}#summary-details">{{ d.expense|money }} ₽</a></td><td><a class="{{ 'summary-negative' if d.profit < 0 }}" href="{{ summary_link(detail='profit', business=d.key) }}#summary-details">{{ d.profit|money }} ₽</a></td></tr>
-      {% else %}<tr><td colspan="4">Выберите хотя бы одно направление.</td></tr>{% endfor %}
-      </tbody><tfoot><tr><th>Итого</th><th>{{ totals.income|money }} ₽</th><th>{{ totals.expense|money }} ₽</th><th>{{ totals.profit|money }} ₽</th></tr></tfoot></table></div>
-    </section>
     {% if period.show_trends %}
     {% from '_analytics_summary_trend.html' import summary_trend with context %}
     {{ summary_trend('Динамика доходов', 'income', trends.income) }}
