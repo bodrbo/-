@@ -22358,6 +22358,76 @@ def analytics_index():
     )
 
 
+@app.route("/analytics/summary")
+@admin_login_required
+def analytics_summary():
+    from modules.analytics.summary import DIRECTIONS, ledger, aggregate
+
+    today = dt.date.today()
+    try:
+        year = int(request.args.get("year", today.year))
+        month_raw = request.args.get("month", str(today.month))
+        month = None if month_raw == "all" else int(month_raw)
+        if not 1900 <= year <= 9998 or (month is not None and not 1 <= month <= 12):
+            raise ValueError()
+    except (ValueError, TypeError):
+        abort(400)
+    start = dt.date(year, month or 1, 1)
+    end = dt.date(year + 1, 1, 1) if month in (None, 12) else dt.date(year, month + 1, 1)
+    allowed = set(DIRECTIONS)
+    if session.get("demo_tenant_id"):
+        modules = set((session.get("demo_tenant_modules") or "").split(","))
+        if "excursions" not in modules:
+            allowed.discard("excursions")
+        if "tuning" not in modules:
+            allowed -= {"tuning", "dealer"}
+    selected = allowed.intersection(request.args.getlist("dir")) if request.args.get("filtered") else allowed
+    db = get_db()
+    records = ledger(db, start.isoformat(), end.isoformat(), selected)
+    totals = aggregate(records, selected)
+
+    def summary_link(**overrides):
+        params = dict(year=year, month=month or "all", filtered="1", dir=sorted(selected))
+        params.update(overrides)
+        return url_for("analytics_summary", **params)
+
+    detail = request.args.get("detail")
+    if detail not in (None, "income", "expense", "profit"):
+        abort(400)
+    direction = request.args.get("business", "")
+    category = request.args.get("category", "")
+    details = [r for r in records if (detail == "profit" or r["kind"] == detail)
+               and (not direction or r["direction"] == direction)
+               and (not category or r["category"] == category)]
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+    pages = max(1, (len(details) + 49) // 50)
+    page = min(page, pages)
+    # Years with source records remain selectable, including older imports.
+    years = {today.year, year}
+    date_sources = [("bank_transactions", "operation_date"), ("entries", "work_date"),
+                    ("supply_writeoffs", "created_at")]
+    if "tuning" in allowed:
+        date_sources.extend([("tuning_payments", "paid_at"), ("tuning_item_assignments", "assigned_at")])
+    if "dealer" in allowed:
+        date_sources.append(("dealer_payments", "paid_at"))
+    if "excursions" in allowed:
+        date_sources.extend([("trips", "trip_date"), ("schedule_items", "starts_at")])
+    for table, field in date_sources:
+        for row in db.execute(f"SELECT DISTINCT substr({field}, 1, 4) FROM {table}"):
+            if row[0] and str(row[0]).isdigit() and 1900 <= int(row[0]) <= 9998:
+                years.add(int(row[0]))
+    return render_template("analytics_summary.html", active_page="analytics", sub_page="summary",
+                           year=year, month=month, years=sorted(years, reverse=True),
+                           months=MONTHS_NOM, selected=selected, available={k: v for k, v in DIRECTIONS.items() if k in allowed},
+                           totals=totals, summary_link=summary_link, detail=detail,
+                           detail_rows=details[(page-1)*50:page*50], detail_count=len(details),
+                           detail_total=sum(((-r["amount"] if detail == "profit" and r["kind"] == "expense" else r["amount"]) for r in details), 0),
+                           detail_business=direction, detail_category=category, page=page, pages=pages)
+
+
 @app.route("/analytics/trips")
 @admin_login_required
 def analytics_trips():

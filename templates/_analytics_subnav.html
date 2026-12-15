@@ -1,5 +1,6 @@
 <nav class="sub-tabs" aria-label="Разделы аналитики">
   {% if demo_module_enabled('analytics') %}
+  <a href="{{ url_for('analytics_summary') }}" class="{{ 'active' if sub_page == 'summary' }}">Сводка</a>
   <a href="{{ url_for('analytics_index') }}" class="{{ 'active' if sub_page == 'transactions' }}">Транзакции</a>
   {% if demo_analytics_projects_enabled() %}
   <a href="{{ url_for('analytics_projects') }}" class="{{ 'active' if sub_page == 'projects' }}">Проекты</a>

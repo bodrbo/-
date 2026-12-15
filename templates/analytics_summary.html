@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Сводка — Аналитика</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+<meta name="theme-color" content="#3498db">
+<link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Боцман">
+<link rel="stylesheet" href="{{ url_for('static', filename='analytics-summary.css', v='1') }}">
+</head>
+<body>
+
+<div class="page-loader" id="pageLoader" aria-hidden="true">
+  <div class="loader-body">
+    <svg class="propeller" viewBox="0 0 100 100">
+      <g fill="var(--brass)">
+        <path d="M47 37C32 35 18 26 16 14C16 9 20 6 25 7C36 9 46 17 50 27C52 31 53 34 53 37Z"/>
+        <path d="M47 37C32 35 18 26 16 14C16 9 20 6 25 7C36 9 46 17 50 27C52 31 53 34 53 37Z" transform="rotate(120 50 50)"/>
+        <path d="M47 37C32 35 18 26 16 14C16 9 20 6 25 7C36 9 46 17 50 27C52 31 53 34 53 37Z" transform="rotate(240 50 50)"/>
+      </g>
+      <g fill="none" stroke="var(--brass)" stroke-width="2.6" stroke-linecap="round" opacity="0.85">
+        <path d="M55 15A24 24 0 0 1 62 22" transform="rotate(-6 50 50)"/>
+        <path d="M55 15A24 24 0 0 1 62 22" transform="rotate(114 50 50)"/>
+        <path d="M18 60A24 24 0 0 1 15 51" transform="rotate(4 50 50)"/>
+      </g>
+      <circle cx="50" cy="50" r="15" fill="none" stroke="var(--ink)" stroke-width="4"/>
+      <circle cx="50" cy="50" r="13" fill="none" stroke="var(--brass)" stroke-width="8"/>
+    </svg>
+    <span class="loader-label">Загрузка…</span>
+  </div>
+</div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-top-row">
+      <div class="brand">{% include '_topbar_brand.html' %}</div>
+      <button type="button" class="nav-toggle" id="navToggle" aria-label="Меню" aria-expanded="false" aria-controls="mainNav">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 5.5h14M3 10h14M3 14.5h14"/>
+        </svg>
+      </button>
+    </div>
+    {% include '_admin_main_nav.html' %}
+    <div class="title-block">
+      <h1>Аналитика</h1>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="push-toggle" id="pushToggle" title="Уведомления" aria-label="Уведомления">
+        <svg class="push-toggle-off" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a4 4 0 118 0c0 3.5 1.2 5 1.2 5H4.8S6 11.5 6 8z"/>
+          <path d="M8.3 16a1.7 1.7 0 003.4 0"/>
+        </svg>
+        <svg class="push-toggle-on" viewBox="0 0 20 20" fill="currentColor" stroke="none">
+          <path d="M6 8a4 4 0 118 0c0 3.5 1.2 5 1.2 5H4.8S6 11.5 6 8z"/>
+        </svg>
+      </button>
+      <form action="{{ url_for('admin_logout') }}" method="post" class="topbar-logout">
+        <button type="submit">Выйти</button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<main class="wrap summary-page">
+
+  {% include '_analytics_subnav.html' %}
+  <section class="panel summary-filters">
+    <h2>Сводка</h2>
+    <form method="get" action="{{ url_for('analytics_summary') }}">
+      <input type="hidden" name="filtered" value="1">
+      <div class="summary-period">
+        <label>Год<select name="year">{% for y in years %}<option value="{{ y }}"{{ ' selected' if y == year }}>{{ y }}</option>{% endfor %}</select></label>
+        <label>Месяц<select name="month"><option value="all"{{ ' selected' if not month }}>Весь год</option>{% for name in months %}<option value="{{ loop.index }}"{{ ' selected' if loop.index == month }}>{{ name|capitalize }}</option>{% endfor %}</select></label>
+        <button type="submit" class="btn-primary">Показать</button>
+      </div>
+      <fieldset class="summary-switches"><legend>Направления</legend>
+        {% for key, label in available.items() %}<label><input type="checkbox" name="dir" value="{{ key }}"{{ ' checked' if key in selected }}> {{ label }}</label>{% endfor %}
+      </fieldset>
+    </form>
+    <p class="hint">Период: {{ (months[month-1]|capitalize) if month else 'Весь год' }} {{ year }}. Общие операции учитываются отдельно и тоже могут быть отключены.</p>
+  </section>
+  <p class="hint summary-accounting-note">Банковские операции и платежи по заказам учитываются отдельными записями. Если одни деньги внесены в оба источника, итог может содержать повтор. <a href="#summary-method">Как считаются показатели</a></p>
+  <div class="totals-grid summary-metrics">
+    <a class="panel total-card" href="{{ summary_link(detail='income') }}#summary-details"><span class="k">Общая выручка</span><span class="v">{{ totals.income|money }} ₽</span><span class="hint">Расшифровать доходы →</span></a>
+    <a class="panel total-card" href="{{ summary_link(detail='expense') }}#summary-details"><span class="k">Операционные расходы</span><span class="v">{{ totals.expense|money }} ₽</span><span class="hint">Расшифровать расходы →</span></a>
+    <a class="panel total-card total-card-grand" href="{{ summary_link(detail='profit') }}#summary-details"><span class="k">Операционная прибыль</span><span class="v {{ 'summary-negative' if totals.profit < 0 }}">{{ totals.profit|money }} ₽</span><span class="hint">Выручка − операционные расходы →</span></a>
+  </div>
+  <div class="summary-layout">
+    <section class="panel">
+      <h2>По направлениям</h2>
+      <div class="table-scroll"><table class="records summary-business"><thead><tr><th>Направление</th><th>Выручка</th><th>Расходы</th><th>Прибыль</th></tr></thead><tbody>
+      {% for d in totals.directions %}<tr><td>{{ d.label }}</td><td><a href="{{ summary_link(detail='income', business=d.key) }}#summary-details">{{ d.income|money }} ₽</a></td><td><a href="{{ summary_link(detail='expense', business=d.key) }}#summary-details">{{ d.expense|money }} ₽</a></td><td><a class="{{ 'summary-negative' if d.profit < 0 }}" href="{{ summary_link(detail='profit', business=d.key) }}#summary-details">{{ d.profit|money }} ₽</a></td></tr>
+      {% else %}<tr><td colspan="4">Выберите хотя бы одно направление.</td></tr>{% endfor %}
+      </tbody><tfoot><tr><th>Итого</th><th>{{ totals.income|money }} ₽</th><th>{{ totals.expense|money }} ₽</th><th>{{ totals.profit|money }} ₽</th></tr></tfoot></table></div>
+    </section>
+    <section class="panel">
+      <h2>Структура расходов</h2>
+      {% if totals.categories %}
+      <div class="summary-expenses">
+        <div class="summary-donut">
+          <svg viewBox="0 0 42 42" role="img" aria-label="Распределение расходов по категориям. Суммы и доли указаны в списке рядом.">
+            <circle cx="21" cy="21" r="15.915494" fill="none" stroke="var(--hairline)" stroke-width="6"/>
+            {% for c in totals.categories if c.share > 0 %}<a href="{{ summary_link(detail='expense', category=c.label) }}#summary-details" aria-label="{{ c.label }}: {{ c.amount|money }} рублей"><circle cx="21" cy="21" r="15.915494" fill="none" stroke="{{ c.color }}" stroke-width="6" stroke-dasharray="{{ c.share }} {{ 100-c.share }}" stroke-dashoffset="{{ -c.offset }}" transform="rotate(-90 21 21)"><title>{{ c.label }} — {{ c.amount|money }} ₽ ({{ '<0,1' if 0 < c.share < 0.1 else ('%.1f'|format(c.share)) }}%)</title></circle></a>{% endfor %}
+          </svg>
+          <div class="summary-donut-label"><span>Расходы</span><strong>{{ totals.expense|money }} ₽</strong></div>
+        </div>
+        <ul class="summary-legend">{% for c in totals.categories %}<li><a href="{{ summary_link(detail='expense', category=c.label) }}#summary-details"><span class="summary-dot" style="background:{{ c.color }}"></span><span>{{ c.label }}<small>{{ '<0,1' if 0 < c.share < 0.1 else ('%.1f'|format(c.share)) }}%</small></span><strong>{{ c.amount|money }} ₽</strong></a></li>{% endfor %}</ul>
+      </div>
+      <p class="hint">Нажмите на сектор или категорию, чтобы увидеть расходы. Отрицательные корректировки входят в итог, но не изображаются сектором.</p>
+      {% else %}<p class="hint">За выбранный период расходов нет.</p>{% endif %}
+    </section>
+  </div>
+  {% if detail %}
+  <section class="panel" id="summary-details">
+    <div class="summary-detail-heading"><h2>{{ 'Доходы' if detail == 'income' else 'Расчёт прибыли' if detail == 'profit' else 'Расходы' }}{% if detail_business in available %} · {{ available[detail_business] }}{% endif %}{% if detail_category %} · {{ detail_category }}{% endif %}</h2><a href="{{ summary_link() }}">Свернуть расшифровку</a></div>
+    <p>Записей: {{ detail_count }} · Итого: <strong>{{ detail_total|money }} ₽</strong></p>
+    <div class="table-scroll"><table class="records"><thead><tr><th>Дата</th><th>Направление</th><th>Категория</th><th>Описание</th><th>Источник</th>{% if detail == 'profit' %}<th>Тип</th>{% endif %}<th>Сумма</th></tr></thead><tbody>
+    {% for r in detail_rows %}<tr><td>{{ r.date }}</td><td>{{ available[r.direction] }}</td><td>{{ r.category }}</td><td>{{ r.label }}</td><td><a href="{{ r.href }}">{{ r.source }}</a></td>{% if detail == 'profit' %}<td>{{ 'Доход' if r.kind == 'income' else 'Расход' }}</td>{% endif %}<td class="summary-money">{{ (-r.amount if detail == 'profit' and r.kind == 'expense' else r.amount)|money }} ₽</td></tr>{% else %}<tr><td colspan="{{ 7 if detail == 'profit' else 6 }}">За выбранный период записей нет.</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if pages > 1 %}<nav class="summary-pagination" aria-label="Страницы расшифровки">{% if page > 1 %}<a href="{{ summary_link(detail=detail, business=detail_business, category=detail_category, page=page-1) }}#summary-details">← Назад</a>{% endif %}<span>{{ page }} из {{ pages }}</span>{% if page < pages %}<a href="{{ summary_link(detail=detail, business=detail_business, category=detail_category, page=page+1) }}#summary-details">Далее →</a>{% endif %}</nav>{% endif %}
+  </section>
+  {% endif %}
+  <section class="panel summary-method" id="summary-method">
+    <details><summary>Как считаются показатели</summary>
+      <p>Сводка объединяет выручку рейсов и закрытых городских экскурсий, платежи клиентов тюнинга и дилерского центра, банковские операции, зарплатные начисления, списания материалов и товаров, стоимость поручений подрядчикам. Период определяется датой каждого источника: платежа, операции, рейса, начисления, списания или поручения. Это управленческая сводка, а не отчёт о движении денег.</p>
+      <p>Прибыль равна выручке за вычетом учтённых операционных расходов. Расчётные доли инвесторов из рейсов не вычитаются из операционной прибыли. Себестоимость товаров учитывается по сохранённым складским списаниям; товары без списания и без известной себестоимости в расходы не попадают.</p>
+      <p>Транзакции с проектом относятся к тюнингу; разбитая транзакция учитывается только своими частями. Остальные транзакции и непривязанные начисления показаны в «Общие / без направления». Зарплата, уже включённая в рейс, повторно не учитывается. Внутренний счёт за тюнинг собственного катера не добавляется к расходам компании второй раз: учитываются исходные расходы проекта.</p>
+      <p><strong>Проверяйте повторные записи:</strong> банковская операция и платёж по заказу или начисление зарплаты могут описывать одни и те же деньги. Между ними нет связи, поэтому они учитываются как отдельные записи, как и в аналитике проектов. Суммы без привязки к направлению нельзя автоматически распределить по трём направлениям. Расшифровка показывает все источники.</p>
+    </details>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='loader.js') }}"></script>
+</body>
+</html>
