@@ -13227,3 +13227,37 @@ button.partner-open-price-save svg {
   .tuning-order-page .entry-form > .field { min-width:0; max-width:100%; }
   .tuning-order-page .tuning-order-card-heading h1 { overflow-wrap:anywhere; }
 }
+
+/* Tuning task dialogs must remain reachable on short and narrow screens. */
+#taskEditorModal { align-items: start; overflow-y: auto; }
+@media (max-width: 720px) {
+  #quickTaskModal, #taskEditorModal {
+    display: flex; align-items: center; justify-content: center;
+    box-sizing: border-box; height: 100vh; height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    overflow: hidden;
+  }
+  #quickTaskModal[hidden], #taskEditorModal[hidden] { display: none; }
+  #quickTaskModal .quick-task-card, #taskEditorModal .quick-task-card {
+    flex: 0 1 auto; min-width: 0; width: 100%; margin: 0;
+    max-height: 100%; overflow-y: auto; overflow-x: hidden;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    border-radius: 14px;
+  }
+  #quickTaskModal .schedule-modal-header, #taskEditorModal .schedule-modal-header {
+    flex-shrink: 0; align-items: flex-start; gap: 10px; padding: 14px;
+  }
+  #quickTaskModal .schedule-modal-header > div, #taskEditorModal .schedule-modal-header > div { min-width: 0; }
+  #quickTaskModal .schedule-modal-header h2, #taskEditorModal .schedule-modal-header h2 { font-size: 19px; overflow-wrap: anywhere; }
+  #quickTaskModal .schedule-modal-close, #taskEditorModal .schedule-modal-close { flex-shrink: 0; }
+  #quickTaskForm, #taskEditorForm { flex: none; min-width: 0; padding: 14px; }
+  #quickTaskModal input, #quickTaskModal select, #quickTaskModal textarea,
+  #taskEditorModal input, #taskEditorModal select, #taskEditorModal textarea { font-size: 16px; }
+  #quickTaskModal .quick-task-row, #taskEditorModal .quick-task-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #taskEditorModal .task-editor-day { grid-template-columns: minmax(0, 1fr) 38px; }
+  #taskEditorModal .task-editor-day input[type=date] { grid-column: 1 / -1; }
+  #taskEditorModal .task-editor-day input[type=time] { grid-column: 1 / -1; }
+  #quickTaskModal .task-extra-row, #taskEditorModal .task-extra-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 38px; }
+  #quickTaskModal .task-extra-row select, #taskEditorModal .task-extra-row select { grid-column: 1 / -1; }
+  #taskEditorModal .task-editor-delete { flex: none; }
+}
