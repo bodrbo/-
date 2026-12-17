@@ -310,8 +310,12 @@
     return value.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' ₽';
   }
   function find(kind, name) {
-    var wanted = String(name || '').trim().toLowerCase();
-    return catalog.filter(function (p) { return p.kind === kind && p.name.toLowerCase() === wanted; })[0] || null;
+    var wanted = modelNameKey(name);
+    var matches = catalog.filter(function (p) { return p.kind === kind && modelNameKey(p.name) === wanted; });
+    return kind === 'boat' && matches.length !== 1 ? null : matches[0] || null;
+  }
+  function modelNameKey(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
   }
   function esc(text) {
     var div = document.createElement('div');
@@ -459,14 +463,16 @@
       price.value = ''; row.querySelector('[name="item_serial[]"]').value = '';
       updateKind(); drawOptions(); recalc();
     });
-    name.addEventListener('input', function () {
+    function updateProfileFromName() {
       var match = find(kind.value, name.value);
       var previousProfile = profile.value;
       profile.value = match ? match.id : '';
       if (previousProfile !== profile.value || (!profile.value && name.value !== item.name)) { row.selectedOptions = []; drawOptions(); }
       if (match && match.price != null && !price.value.trim()) { price.value = match.price; }
       recalc();
-    });
+    }
+    name.addEventListener('input', updateProfileFromName);
+    name.addEventListener('change', updateProfileFromName);
     row.querySelectorAll('input').forEach(function (input) { input.addEventListener('input', recalc); });
     row.querySelector('.dealer-remove').addEventListener('click', function () {
       row.remove();

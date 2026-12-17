@@ -1,6 +1,7 @@
 import io
 import html
 import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -93,6 +94,52 @@ class DealerOptionsTests(unittest.TestCase):
             self.assertEqual(len(snapshot['boat_names']), 2)
         form['item_profile_id[]'] = str(third)
         self.assertEqual(self.client.post('/dealer/orders/new', data=form).status_code, 400)
+
+    def test_existing_boat_without_catalog_link_offers_and_saves_its_compatible_option(self):
+        second = self.add_boat('second')
+        option = self.create_option(compatibility_scope='selected', **{
+            'profile_ids[]': [str(self.fixture.boat_id), str(second)],
+        })
+        self.assertEqual(self.fixture.create(items=[(
+            'boat', '', 'СОВМЕСТИМАЯ  ЛОДКА second', '', '1', '100000',
+        )]).status_code, 302)
+        order = self.fixture.order()
+        item = self.fixture.items(order['id'])[0]
+        # Simulate an existing order line that predates the catalog link.
+        with a.app.app_context():
+            db = a.get_db()
+            db.execute('UPDATE dealer_order_items SET profile_id=NULL WHERE id=?', (item['id'],))
+            db.commit()
+        url = f"/dealer/orders/{order['id']}"
+        page = self.client.get(url).get_data(as_text=True)
+        data = json.loads(re.search(
+            r'<script id="dealerItemsData" type="application/json">(.*?)</script>', page, re.S,
+        )[1])
+        self.assertEqual(data[0]['profile_id'], second)
+        self.assertIsNone(self.fixture.items(order['id'])[0]['profile_id'])
+
+        form = self.order_form([option['id']], item_id=item['id'])
+        form['item_name[]'] = 'Совместимая\u00a0  лодка second'
+        form['item_profile_id[]'] = ''
+        self.assertEqual(self.client.post(url, data=form).status_code, 302)
+        saved = self.fixture.items(order['id'])[0]
+        self.assertEqual((saved['profile_id'], saved['price']), (second, 125000))
+
+    def test_recovering_old_boat_link_preserves_option_price(self):
+        option = self.create_option()
+        order = self.create_order([option['id']])
+        item = self.fixture.items(order['id'])[0]
+        with a.app.app_context():
+            db = a.get_db()
+            db.execute('UPDATE dealer_order_items SET profile_id=NULL WHERE id=?', (item['id'],))
+            db.execute('UPDATE dealer_boat_options SET active=0, price=30000 WHERE id=?', (option['id'],))
+            db.commit()
+        form = self.order_form([option['id']], item_id=item['id'])
+        response = self.client.post(f"/dealer/orders/{order['id']}", data=form)
+        self.assertEqual(response.status_code, 302)
+        saved = self.fixture.items(order['id'])[0]
+        self.assertEqual((saved['profile_id'], saved['options_json'], saved['price']),
+                         (self.fixture.boat_id, item['options_json'], 125000))
 
     def test_compatibility_can_change_without_rewriting_sold_options(self):
         second = self.add_boat('second')
@@ -239,6 +286,7 @@ class DealerOptionsTests(unittest.TestCase):
         cases.append(motor)
         free_boat = self.order_form([option['id']])
         free_boat['item_profile_id[]'] = ''
+        free_boat['item_name[]'] = 'Лодка вне каталога'
         cases.append(free_boat)
         invalid_json = self.order_form([])
         invalid_json['item_option_ids[]'] = '{"price":1}'

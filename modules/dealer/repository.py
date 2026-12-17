@@ -17,6 +17,28 @@ def catalog_positions(db):
     ).fetchall()
 
 
+def model_name_key(name):
+    return " ".join((name or "").split()).lower()
+
+
+def boat_profile_names(positions):
+    """Map unique boat names to IDs, leaving ambiguous names unresolved."""
+    names = {}
+    for row in positions:
+        if row["equipment_type"] == "boat":
+            key = model_name_key(row["model_name"])
+            names[key] = None if key in names else row["id"]
+    return names
+
+
+def resolve_boat_profile(profile_id, name, known_profiles, boat_names):
+    if isinstance(profile_id, str):
+        profile_id = int(profile_id) if profile_id.isdecimal() else None
+    if known_profiles.get(profile_id) == "boat":
+        return profile_id
+    return boat_names.get(model_name_key(name))
+
+
 def catalog_goods(db):
     """Goods of the warehouse catalog with their selling price, by name."""
     return db.execute(

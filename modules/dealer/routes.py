@@ -163,7 +163,8 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
     def render_form(db, order, items, form_state=None, error=None, order_type=ORDER_TYPE_EQUIPMENT):
         if order is not None:
             order_type = order.get("order_type") or ORDER_TYPE_EQUIPMENT
-        positions, _ = catalog_maps(db)
+        positions, known = catalog_maps(db)
+        boat_names = repository.boat_profile_names(positions)
         payments = paid = None
         if order is not None:
             payments = repository.list_payments_with_receipts(db, order["id"])
@@ -177,6 +178,11 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
                         item["options"] = previous["options"]
                     if previous["kind"] == "delivery" and not previous["delivery_city_id"]:
                         item["legacy_delivery_name"] = previous["name"]
+        for item in items:
+            if item["kind"] == "boat":
+                item["profile_id"] = repository.resolve_boat_profile(
+                    item["profile_id"], item["name"], known, boat_names,
+                )
         return render_template(
             "dealer/form.html", active_page="dealer",
             sub_page="goods" if order_type == ORDER_TYPE_GOODS else "orders",
@@ -235,9 +241,10 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
         )}, items
 
     def save_from_request(db, order_id, order_type):
-        _, known = catalog_maps(db)
+        positions, known = catalog_maps(db)
         error, data = services.parse_order_form(
             request.form, known, order_type, goods_units(db) if order_type == ORDER_TYPE_GOODS else None,
+            boat_names=repository.boat_profile_names(positions),
             known_options={o["id"]: o for o in options.catalog(db)},
             delivery_names=cities.selected_names(db, request.form.getlist("item_delivery_city_id[]")),
             existing_items={i["id"]: i for i in repository.list_items(db, order_id)} if order_id else {},

@@ -52,7 +52,7 @@ def order_totals(items, discount_type, discount_value):
 
 
 def _parse_equipment_items(form, known_profiles, errors, known_options=None, existing_items=None,
-                           delivery_names=None):
+                           delivery_names=None, boat_names=None):
     """Equipment and delivery lines; delivery selling prices are calculated here."""
     kinds = form.getlist("item_kind[]")
     profile_ids = form.getlist("item_profile_id[]")
@@ -89,7 +89,15 @@ def _parse_equipment_items(form, known_profiles, errors, known_options=None, exi
             continue
         profile_raw = profile_ids[index] if index < len(profile_ids) else ""
         profile_id = int(profile_raw) if profile_raw.isdigit() else None
-        if profile_id is not None and known_profiles.get(profile_id) != kind:
+        if kind == "boat":
+            profile_id = repository.resolve_boat_profile(profile_id, name, known_profiles, boat_names or {})
+            if existing and existing["kind"] == "boat":
+                previous_profile = repository.resolve_boat_profile(
+                    existing["profile_id"], existing["name"], known_profiles, boat_names or {},
+                )
+                if previous_profile != existing["profile_id"]:
+                    existing = dict(existing, profile_id=previous_profile)
+        elif profile_id is not None and known_profiles.get(profile_id) != kind:
             profile_id = None  # not a catalog card of that kind -> a free-text position
         quantity = _number(quantities[index] if index < len(quantities) else "1")
         if quantity is None or quantity < 1 or quantity != int(quantity) or quantity > 999:
@@ -185,7 +193,7 @@ def _parse_goods_items(form, known_products, errors):
 
 
 def parse_order_form(form, known_profiles, order_type=ORDER_TYPE_EQUIPMENT, known_products=None,
-                     known_options=None, existing_items=None, delivery_names=None):
+                     known_options=None, existing_items=None, delivery_names=None, boat_names=None):
     """Reads the order form. known_profiles: {profile_id: equipment_type} of
     the catalog of boats and motors, known_products: {product_id: unit} of
     the warehouse catalog (goods orders). Returns (error, data); the lines
@@ -226,7 +234,9 @@ def parse_order_form(form, known_profiles, order_type=ORDER_TYPE_EQUIPMENT, know
         if not items and not errors:
             errors.append("Добавьте в заказ хотя бы один товар.")
     else:
-        items = _parse_equipment_items(form, known_profiles, errors, known_options, existing_items, delivery_names)
+        items = _parse_equipment_items(
+            form, known_profiles, errors, known_options, existing_items, delivery_names, boat_names,
+        )
         if not items and not errors:
             errors.append("Добавьте в заказ хотя бы одну лодку, мотор или доставку.")
 
