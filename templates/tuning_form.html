@@ -424,6 +424,8 @@
     </div>
   </details>
 
+  {% include '_tuning_recommendations.html' %}
+
   <details class="panel collapsible-panel" id="documents">
     <summary><span>Документы</span><span class="chev" aria-hidden="true"></span></summary>
     <div class="collapsible-body">
@@ -1304,7 +1306,7 @@
         </select>
         <span id="work-photo-visibility-notice" role="status"></span>
       </label>
-      <button type="button" class="btn-secondary danger" onclick="deleteCurrentWorkPhoto(this)">Удалить фотографию</button>
+      <button type="button" class="btn-secondary danger" id="work-photo-delete" onclick="deleteCurrentWorkPhoto(this)">Удалить фотографию</button>
       </aside>
     </div>
   </div>
@@ -1751,6 +1753,8 @@ function renderPhotoModal() {
   var photo = photoModalPhotos[photoModalIndex];
   if (!photo) return;
   document.getElementById('photo-modal-img').src = photo.url;
+  document.getElementById('work-photo-visibility').closest('label').hidden = !!photo.recommendation;
+  document.getElementById('work-photo-delete').hidden = !!photo.recommendation;
   document.getElementById('work-photo-visibility').value = photo.client_visible ? '1' : '0';
   document.getElementById('work-photo-visibility-notice').textContent = '';
 

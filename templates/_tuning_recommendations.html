@@ -1,0 +1,36 @@
+<details class="panel collapsible-panel" id="recommendations">
+  <summary><span>Рекомендации{% if recommendations %} ({{ recommendations|length }}){% endif %}</span><span class="chev" aria-hidden="true"></span></summary>
+  <div class="collapsible-body">
+    <p class="hint">Текст и фотографии рекомендаций предназначены для клиента.</p>
+    {% if g.recommendation_error %}<p class="alert" role="alert">{{ g.recommendation_error }}</p>{% endif %}
+    {% for recommendation in recommendations %}
+    <article class="note-card">
+      <div class="note-meta"><span class="muted">{{ recommendation.created_at[:10]|ru_date }}</span>
+      {% if recommendation.photos %}
+      <button type="button" class="icon-btn" title="Открыть фотографии рекомендации" aria-label="Открыть фотографии рекомендации" onclick='openPhotoModal({{ recommendation.photos|tojson }})'>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.6 10S4.8 4.5 10 4.5 18.4 10 18.4 10 15.2 15.5 10 15.5 1.6 10 1.6 10z"/><circle cx="10" cy="10" r="2.4"/></svg>
+      </button>{% endif %}</div>
+      <p class="note-text">{{ recommendation.text }}</p>
+      <details><summary>Изменить рекомендацию</summary>
+        <form action="{{ url_for('tuning_recommendations.save',order_id=edit_order.id) }}" method="post" enctype="multipart/form-data" class="entry-form">
+          <input type="hidden" name="recommendation_id" value="{{ recommendation.id }}">
+          <div class="field field-wide"><label>Текст рекомендации<textarea name="text" rows="3" required maxlength="4000">{{ g.recommendation_draft if g.recommendation_edit_id == recommendation.id else recommendation.text }}</textarea></label></div>
+          <div class="field"><label>Добавить фотографии<input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp"></label></div>
+          <button type="submit">Сохранить</button>
+        </form>
+        {% for photo in recommendation.photos %}
+        <form action="{{ url_for('tuning_recommendations.delete_photo',order_id=edit_order.id,photo_id=photo.id) }}" method="post" onsubmit="return confirm('Удалить фотографию рекомендации?');">
+          <span>Фото {{ loop.index }}</span> <button type="submit" class="btn-secondary">Удалить фото</button>
+        </form>
+        {% endfor %}
+        <form action="{{ url_for('tuning_recommendations.delete',order_id=edit_order.id,recommendation_id=recommendation.id) }}" method="post" onsubmit="return confirm('Удалить рекомендацию и её фотографии?');"><button type="submit" class="btn-secondary danger">Удалить рекомендацию</button></form>
+      </details>
+    </article>
+    {% else %}<p class="hint">Рекомендаций пока нет.</p>{% endfor %}
+    <form action="{{ url_for('tuning_recommendations.save',order_id=edit_order.id) }}" method="post" enctype="multipart/form-data" class="entry-form">
+      <div class="field field-wide"><label>Новая рекомендация<textarea name="text" rows="3" required maxlength="4000">{{ g.recommendation_draft if g.recommendation_draft and not g.recommendation_edit_id else '' }}</textarea></label></div>
+      <div class="field"><label>Фотографии<input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp"></label><span class="hint">JPEG, PNG или WebP до 5 МБ, не больше 10 фото на рекомендацию.</span></div>
+      <button type="submit">Добавить рекомендацию</button>
+    </form>
+  </div>
+</details>

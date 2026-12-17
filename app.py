@@ -2436,6 +2436,8 @@ def init_db(db_path=None, include_bootstrap_data=True):
     init_payroll_rates_schema(conn)
     init_dealer_schema(conn)
     init_order_events_schema(conn)
+    from modules.tuning_recommendations import init_schema as init_recommendations_schema
+    init_recommendations_schema(conn)
     init_client_equipment_schema(conn)
 
     conn.execute(
@@ -13747,6 +13749,7 @@ def edit_tuning_order(order_id):
             cost_units=SUPPLY_COST_UNITS,
             goods_error=session.pop("tuning_goods_error", None),
             goods_notice=session.pop("tuning_goods_notice", None),
+            recommendations=tuning_recommendations.list_recommendations(db, order_id, lambda photo_id: url_for("tuning_recommendations.photo", photo_id=photo_id)),
             notes=notes, reminder_recipients=reminder_recipients,
             events_panel=_order_events_panel(db, "tuning", order_id),
             boat_profile_id=boat_profile_id,
@@ -13763,7 +13766,7 @@ def edit_tuning_order(order_id):
             budget_warning=session.pop("tuning_budget_warning", None),
         )
 
-    if request.method == 'GET':
+    if request.method == 'GET' or getattr(g, 'recommendation_error', None):
         return render_order_form()
 
     errors, data = _process_tuning_form(
@@ -13868,6 +13871,9 @@ def edit_tuning_order(order_id):
 
 
 def _delete_tuning_order_records(db, order_ids):
+    for order_id in order_ids:
+        db.execute('DELETE FROM tuning_recommendation_photos WHERE recommendation_id IN (SELECT id FROM tuning_order_recommendations WHERE order_id=?)',(order_id,))
+        db.execute('DELETE FROM tuning_order_recommendations WHERE order_id=?',(order_id,))
     parameters = [(order_id,) for order_id in order_ids]
     for order_id in order_ids:
         db.execute('DELETE FROM tuning_order_note_reminders WHERE note_id IN (SELECT id FROM tuning_order_notes WHERE order_id=?)', (order_id,))
@@ -26300,6 +26306,9 @@ register_navigation_preferences(app, get_db, _navigation_preference_owner)
 
 from modules.release_notice import register as register_release_notice
 register_release_notice(app, get_db, _navigation_preference_owner)
+
+from modules import tuning_recommendations
+app.register_blueprint(tuning_recommendations.create_blueprint(get_db, admin_login_required, edit_tuning_order, SUBCONTRACT_REQUEST_SOURCE))
 
 init_db()
 
