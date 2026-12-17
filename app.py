@@ -347,7 +347,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-17-dealer-item-discounts"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-17-dealer-supply-contract"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -6497,10 +6497,15 @@ app.register_blueprint(
 # =======================================================================
 # Дилерский центр: продажа лодок и моторов из каталога (см. modules/dealer)
 # =======================================================================
+from modules.dealer.supply_contract_pdf import build_pdf as build_dealer_supply_pdf
+
 app.register_blueprint(
     create_dealer_blueprint(
         get_db=get_db,
         access_required=admin_only_no_demo_tenant,
+        build_supply_pdf=lambda data, values: build_dealer_supply_pdf(
+            data, values, _register_act_fonts, COMPANY_REQUISITES, _rubles_to_words,
+        ),
         client_choices=_tuning_client_choices,
         resolve_client=lambda db, client_id, client_name, phone: _get_or_create_client(
             db, phone, client_name, "", client_id=client_id

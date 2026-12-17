@@ -563,6 +563,7 @@ def delete_order(db, order_id):
     if repository.paid_amount(db, order_id):
         return False, "По заказу есть платежи — удалить его нельзя, переведите в статус «Отменён»."
     shipping.release(db, order_id)       # an order shipped and never paid gives its goods back
+    db.execute("DELETE FROM dealer_supply_contracts WHERE order_id = ?", (order_id,))
     db.execute("DELETE FROM dealer_order_items WHERE order_id = ?", (order_id,))
     db.execute("DELETE FROM dealer_orders WHERE id = ?", (order_id,))
     db.commit()

@@ -1,0 +1,25 @@
+{% if can_make_supply_contract or has_supply_contract %}
+<details class="panel collapsible-panel" id="documents"{{ ' open' if request.args.get('show_documents') == '1' }}>
+  <summary><span>Документы</span><span class="chev" aria-hidden="true"></span></summary>
+  <div class="collapsible-body">
+    {% if has_supply_contract %}
+    <div class="doc-item">
+      {% if can_make_supply_contract %}
+      <a class="doc-link" href="{{ url_for('dealer.supply_contract_form', order_id=order.id) }}">Договор поставки — посмотреть и изменить</a>
+      {% else %}
+      <span class="doc-link">Договор поставки</span>
+      {% endif %}
+      <a class="btn-secondary" href="{{ url_for('dealer.supply_contract_pdf', order_id=order.id) }}">Скачать PDF</a>
+    </div>
+    {% elif can_make_supply_contract %}
+    <p class="hint">В заказе пока нет документов.</p>
+    <details class="doc-add">
+      <summary class="btn-add">Добавить документ</summary>
+      <div class="doc-type-list">
+        <a class="doc-type-link" href="{{ url_for('dealer.supply_contract_form', order_id=order.id) }}">Договор поставки</a>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</details>
+{% endif %}

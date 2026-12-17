@@ -1,0 +1,63 @@
+{% extends 'dealer/base.html' %}
+{% block title %}{{ contract.title }} — Дилерский центр{% endblock %}
+{% block heading %}{{ contract.title }}{% endblock %}
+{% block content %}
+<p><a class="term" href="{{ url_for('dealer.order', order_id=order.id, show_documents=1, _anchor='documents') }}">← Документы заказа №{{ order.id }}</a></p>
+{% if saved %}<div class="alert success" role="status">PDF договора и акта сохранён.</div>{% endif %}
+{% if errors %}
+<div class="alert" role="alert"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if versions %}
+<section class="panel">
+  <h2>Сохранённые PDF</h2>
+  <ul>
+    {% for version in versions %}
+    <li><a href="{{ url_for('dealer.supply_contract_pdf', order_id=order.id, version=version.id) }}">{{ version.created_at }} · версия {{ loop.revindex }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Позиции из заказа</h2>
+  <p class="hint">Цены учитывают скидки на позиции. Чтобы изменить цены, состав комплектации или направление доставки, отредактируйте заказ.</p>
+  <div class="table-scroll">
+    <table class="records">
+      <thead><tr><th>Наименование</th><th>Кол-во</th><th>Цена за ед.</th><th>Сумма</th></tr></thead>
+      <tbody>
+      {% for line in contract.prices %}
+      <tr><td>{{ line.name }}{% if line.parent %} <span class="muted">· {{ line.parent }}</span>{% endif %}</td><td>{{ '%g'|format(line.quantity) }}</td><td class="amount">{{ money(line.price) }}</td><td class="amount">{{ money(line.amount) }}</td></tr>
+      {% endfor %}
+      {% if contract.subtotal > contract.total %}
+      <tr><td colspan="3">Скидка на весь заказ</td><td class="amount">−{{ money(contract.subtotal - contract.total) }}</td></tr>
+      {% endif %}
+      <tr><th colspan="3">Итого по договору</th><th class="amount">{{ money(contract.total) }}</th></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<form method="post" autocomplete="off">
+  <input type="hidden" name="order_revision" value="{{ revision }}">
+  <p class="hint">Проверьте подставленные данные и заполните недостающие поля. Персональные данные, которые вводятся здесь, сохраняются в договоре.</p>
+  {% for title, fields in contract.groups %}
+  <section class="panel">
+    <h2>{{ title }}</h2>
+    <div class="entry-form">
+      {% for key, label, kind, required in fields %}
+      <div class="field{{ ' field-wide' if kind == 'textarea' else '' }}">
+        <label for="{{ key }}">{{ label }}</label>
+        {% if kind == 'textarea' %}
+        <textarea name="{{ key }}" id="{{ key }}" rows="3" maxlength="{{ 4000 if key.endswith('_specifications') else 1200 }}"{{ ' required' if required else '' }}>{{ values[key] }}</textarea>
+        {% else %}
+        <input type="{{ kind }}" name="{{ key }}" id="{{ key }}" value="{{ values[key] }}" maxlength="250"{{ ' required' if required else '' }}>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  <button type="submit">Сформировать PDF договора и акта</button>
+</form>
+{% endblock %}

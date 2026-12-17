@@ -105,6 +105,18 @@ def init_schema(conn):
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_dealer_order_items_order ON dealer_order_items (order_id)"
     )
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS dealer_supply_contracts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL REFERENCES dealer_orders(id) ON DELETE CASCADE,
+            fields_json TEXT NOT NULL,
+            pdf BLOB NOT NULL,
+            created_at TEXT NOT NULL
+        )
+    """)
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_dealer_supply_contract_order ON dealer_supply_contracts (order_id, id)"
+    )
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS dealer_payments (

@@ -1,11 +1,12 @@
 """Administrator routes of the Дилерский центр."""
 
 import datetime as dt
+import io
 import os
 
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from flask import Blueprint, abort, current_app, jsonify, make_response, redirect, render_template, request, send_file, send_from_directory, session, url_for
 
-from . import cities, options, repository, services, shipping
+from . import cities, options, repository, services, shipping, supply_contract
 from .constants import (
     GOODS_UNITS, ITEM_KINDS, ORDER_ITEM_KINDS, ORDER_TYPE_EQUIPMENT, ORDER_TYPE_GOODS, PAYMENT_TYPES,
     STATUS_LABELS, STATUSES_BY_TYPE,
@@ -15,7 +16,7 @@ from .constants import (
 def create_dealer_blueprint(get_db, access_required, client_choices, resolve_client,
                             events_panel=None, forget_events=None, create_profile=None,
                             create_tuning_order=None, tuning_order_url=None, low_stock_check=None,
-                            receipts=None):
+                            receipts=None, build_supply_pdf=None):
     """client_choices(db) -> clients for the picker; resolve_client(db,
     client_id, client_name, phone) -> client id (finds or creates the client
     in the shared client base) — both injected from app.py. events_panel(db,
@@ -187,6 +188,11 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
             "dealer/form.html", active_page="dealer",
             sub_page="goods" if order_type == ORDER_TYPE_GOODS else "orders",
             order_type=order_type, is_goods=order_type == ORDER_TYPE_GOODS, list_url=list_url(order_type),
+            can_make_supply_contract=bool(order and build_supply_pdf and order_type == ORDER_TYPE_EQUIPMENT
+                                          and any(item["kind"] == "boat" for item in saved_items)),
+            has_supply_contract=bool(order and build_supply_pdf and order_type == ORDER_TYPE_EQUIPMENT
+                                     and db.execute("SELECT 1 FROM dealer_supply_contracts WHERE order_id=? LIMIT 1",
+                                                    (order["id"],)).fetchone()),
             goods_catalog=[
                 {"id": g["id"], "name": g["name"], "sku": g["sku"] or "", "price": g["sale_price"],
                  "unit": g["cost_unit"] if g["cost_unit"] in GOODS_UNITS else "piece"}
@@ -298,6 +304,67 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
             state, items = state_from_form(request.form)
             return render_form(db, dict(row), items, form_state=state, error=error), 400
         return render_form(db, dict(row), [dict(i) for i in repository.list_items(db, order_id)])
+
+    @blueprint.route("/dealer/orders/<int:order_id>/supply-contract", methods=["GET", "POST"])
+    @access_required
+    def supply_contract_form(order_id):
+        db = get_db()
+        order = repository.get_order(db, order_id)
+        if not build_supply_pdf or not order or order["order_type"] != ORDER_TYPE_EQUIPMENT:
+            abort(404)
+        items = repository.list_items(db, order_id)
+        if not any(item["kind"] == "boat" for item in items):
+            abort(404)
+        data = supply_contract.order_data(db, order, items)
+        revision = supply_contract.order_revision(data)
+        values = supply_contract.form_values(data, supply_contract.last_fields(db, order_id))
+        errors, status = [], 200
+        if request.method == "POST":
+            if request.form.get("order_revision") != revision:
+                errors.append("Заказ изменился. Проверьте обновлённый состав и стоимость перед формированием PDF.")
+            else:
+                values, errors = supply_contract.validate(data, request.form, values)
+            status = 400 if errors else 200
+            if not errors:
+                try:
+                    pdf = build_supply_pdf(data, values)
+                    supply_contract.save_pdf(db, order_id, supply_contract.saved_fields(data, values),
+                                             pdf, services.now_text())
+                except Exception as error:
+                    db.rollback()
+                    current_app.logger.error("Dealer supply contract %s: %s", order_id, type(error).__name__)
+                    errors.append("Не удалось сформировать PDF договора. Проверьте поля и повторите попытку.")
+                    status = 500
+                else:
+                    return redirect(url_for("dealer.supply_contract_form", order_id=order_id, saved=1))
+        response = make_response(render_template(
+            "dealer/supply_contract.html", order=order, contract=data, values=values, errors=errors,
+            versions=supply_contract.versions(db, order_id), money=supply_contract.money,
+            revision=revision, saved=request.args.get("saved") == "1", sub_page="orders", active_page="dealer",
+        ), status)
+        response.cache_control.no_store = True
+        return response
+
+    @blueprint.route("/dealer/orders/<int:order_id>/supply-contract.pdf")
+    @access_required
+    def supply_contract_pdf(order_id):
+        db = get_db()
+        version = request.args.get("version", type=int)
+        if "version" in request.args and version is None:
+            abort(404)
+        where_version = " AND c.id=?" if version is not None else ""
+        parameters = (order_id, version) if version is not None else (order_id,)
+        row = db.execute(
+            "SELECT c.id, c.pdf FROM dealer_supply_contracts c JOIN dealer_orders o ON o.id=c.order_id "
+            "WHERE c.order_id=? AND o.order_type='equipment'" + where_version + " ORDER BY c.id DESC LIMIT 1",
+            parameters,
+        ).fetchone()
+        if row is None:
+            abort(404)
+        response = send_file(io.BytesIO(row["pdf"]), mimetype="application/pdf", as_attachment=True,
+                             download_name=f"Dogovor-postavki-{order_id}-{row['id']}.pdf")
+        response.cache_control.no_store = True
+        return response
 
     @blueprint.route("/dealer/orders/<int:order_id>/status", methods=["POST"])
     @access_required
