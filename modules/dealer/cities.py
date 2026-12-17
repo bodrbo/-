@@ -17,17 +17,26 @@ def init_cities(db):
     current = {row[0]: tuple(row[1:]) for row in db.execute(
         "SELECT kladr_id, city, region, destination FROM dealer_delivery_cities"
     )}
+    # The host can run SQLite < 3.24. Keep inserts and updates separate;
+    # REPLACE would delete rows already referenced by delivery items.
+    additions, updates = [], []
     with Path(__file__).with_name("delivery_cities.csv").open(encoding="utf-8", newline="") as stream:
         rows = csv.reader(stream)
         next(rows)
-        changes = [row for row in rows if current.get(row[0]) != tuple(row[1:])]
-    if changes:
+        for key, city, region, destination in rows:
+            if key not in current:
+                additions.append((key, city, region, destination))
+            elif current[key] != (city, region, destination):
+                updates.append((city, region, destination, key))
+    if updates:
         db.executemany("""
-            INSERT INTO dealer_delivery_cities (kladr_id, city, region, destination)
+            UPDATE dealer_delivery_cities SET city=?, region=?, destination=? WHERE kladr_id=?
+        """, updates)
+    if additions:
+        db.executemany("""
+            INSERT OR IGNORE INTO dealer_delivery_cities (kladr_id, city, region, destination)
             VALUES (?, ?, ?, ?)
-            ON CONFLICT(kladr_id) DO UPDATE SET city=excluded.city, region=excluded.region,
-                destination=excluded.destination
-        """, changes)
+        """, additions)
 
 
 def delivery_name(row):

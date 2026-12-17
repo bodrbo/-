@@ -9,6 +9,41 @@ import test_dealer_center as dealer_tests
 from modules.dealer import schema
 
 
+class DeliveryDirectoryMigrationTests(unittest.TestCase):
+    def test_legacy_sqlite_can_load_and_refresh_cities_without_replacing_referenced_rows(self):
+        class LegacyConnection(sqlite3.Connection):
+            def check_sql(self, sql):
+                if 'ON CONFLICT' in sql.upper() and 'DO UPDATE' in sql.upper():
+                    raise sqlite3.OperationalError('near "ON": syntax error')
+
+            def execute(self, sql, *args):
+                self.check_sql(sql)
+                return super().execute(sql, *args)
+
+            def executemany(self, sql, rows):
+                self.check_sql(sql)
+                return super().executemany(sql, rows)
+
+        db = sqlite3.connect(':memory:', factory=LegacyConnection)
+        self.addCleanup(db.close)
+        db.execute('PRAGMA foreign_keys=ON')
+        schema.init_schema(db)
+        count = db.execute('SELECT COUNT(*) FROM dealer_delivery_cities').fetchone()[0]
+        self.assertGreater(count, 1100)
+        db.execute("""INSERT INTO dealer_order_items (order_id, kind, name, delivery_city_id)
+                      VALUES (1, 'delivery', 'Доставка в Москву', '7700000000000')""")
+        db.execute("UPDATE dealer_delivery_cities SET destination='Москва' WHERE kladr_id='7700000000000'")
+        db.execute("DELETE FROM dealer_delivery_cities WHERE kladr_id='4700700100000'")
+        schema.init_schema(db)
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM dealer_delivery_cities').fetchone()[0], count)
+        self.assertEqual(db.execute("""SELECT c.destination, i.name FROM dealer_order_items i
+                                       JOIN dealer_delivery_cities c ON c.kladr_id=i.delivery_city_id""").fetchone(),
+                         ('Москву', 'Доставка в Москву'))
+        changes = db.total_changes
+        schema.init_schema(db)
+        self.assertEqual(db.total_changes, changes)
+
+
 class DealerDeliveryTests(unittest.TestCase):
     def setUp(self):
         self.fixture = dealer_tests.DealerCenterTests()
