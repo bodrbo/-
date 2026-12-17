@@ -17066,6 +17066,14 @@ def _render_client_dashboard(
             if order["partner_request_direction"] == partner_request_view
         ]
 
+    for order in visible_orders:
+        order["recommendations"] = tuning_recommendations.list_recommendations(
+            db, order["id"],
+            lambda photo_id: url_for(
+                "tuning_recommendations.client_photo", token=client["token"], photo_id=photo_id,
+            ),
+        )
+
     # Payment URLs are client actions, so the administrative view does not
     # even load them; it exposes only the recorded payment history instead.
     for order in orders:

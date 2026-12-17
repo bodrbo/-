@@ -55,6 +55,35 @@ class TuningRecommendationsTests(unittest.TestCase):
         self.client.post(self.url+f"/{record['id']}/delete")
         self.assertEqual(self.records(),[])
 
+    def test_client_sees_read_only_recommendations_after_order_contents(self):
+        cabinet_url = f'/client/{fixture_module.TOKEN}'
+        anonymous = appmod.app.test_client()
+        block_id = f'id="order-recommendations-{self.order_id}"'
+        self.assertNotIn(block_id, anonymous.get(cabinet_url).get_data(as_text=True))
+        self.fixture.add_goods(['Товар для заказа'])
+        self.assertEqual(self.create('Проверить <корпус>\nПроверить крепления').status_code, 302)
+        self.assertEqual(self.create('Рекомендация без фото', photo=False).status_code, 302)
+        response = anonymous.get(cabinet_url)
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertLess(page.index('Работы по заказу'), page.index('Товары по заказу'))
+        self.assertLess(page.index('Товары по заказу'), page.index(block_id))
+        self.assertIn(block_id + '>', page)
+        block = page.split(block_id, 1)[1].split('</details>', 1)[0]
+        self.assertIn('Проверить &lt;корпус&gt;\nПроверить крепления', block)
+        self.assertIn('Рекомендация без фото', block)
+        self.assertEqual(block.count('openPhotoModal('), 1)
+        self.assertIn('Открыть фотографии рекомендации', block)
+        self.assertIn(f'{cabinet_url}/recommendations/photos/', block)
+        self.assertNotIn('<form', block)
+        self.assertNotIn('Видимость фото', page)
+
+        with appmod.app.app_context():
+            db = appmod.get_db()
+            db.execute("UPDATE tuning_orders SET client_id = NULL WHERE id = ?", (self.order_id,))
+            db.commit()
+        self.assertNotIn('Проверить крепления', anonymous.get(cabinet_url).get_data(as_text=True))
+
     def test_photos_private_and_bound_to_client_order(self):
         self.create();photo=self.records()[0]['photos'][0]
         anonymous=appmod.app.test_client()

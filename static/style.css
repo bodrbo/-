@@ -12744,6 +12744,10 @@ button.partner-open-price-save svg {
 .client-cabinet .order-card-amount-breakdown > div { padding: 2px 14px 14px 0; background: transparent; }
 .client-cabinet .order-card-amount-breakdown > div + div { padding-left: 14px; border-left: 1px solid var(--hairline-soft); }
 .client-cabinet .client-order-terms { margin-bottom: 18px; }
+.client-cabinet .client-order-recommendations { margin-top: 18px; border-block: 1px solid var(--hairline-soft); }
+.client-cabinet .client-order-recommendations > summary { min-height: 44px; font-size: 15px; font-weight: 700; }
+.client-cabinet .client-order-recommendations .collapsible-body { margin-top: 0; padding: 14px 0; gap: 14px; }
+.client-cabinet .client-order-recommendations .note-text { margin: 0; overflow-wrap: anywhere; }
 .client-cabinet .client-work-variants { white-space: normal; }
 .client-cabinet .client-work-variants summary { color: var(--brass-strong); cursor: pointer; }
 .client-cabinet .client-work-variants form { margin-top: 6px; }

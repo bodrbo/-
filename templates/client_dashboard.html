@@ -7,6 +7,15 @@
 {% macro cabinet_money(value) -%}
   {{ value|money(2 if value|round(2) != value|round else 0) }}
 {%- endmacro %}
+{% macro photo_viewer_button(photos, label) -%}
+  <button type="button" class="icon-btn" title="{{ label }}" aria-label="{{ label }}"
+          onclick='openPhotoModal({{ photos|tojson }})'>
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M1.6 10S4.8 4.5 10 4.5 18.4 10 18.4 10 15.2 15.5 10 15.5 1.6 10 1.6 10z"/>
+      <circle cx="10" cy="10" r="2.4"/>
+    </svg>
+  </button>
+{%- endmacro %}
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -557,13 +566,7 @@
                   <td class="row-actions">
                     {% set photos = work_photos_by_item.get(item.id, []) %}
                     {% if photos %}
-                    <button type="button" class="icon-btn" title="Открыть фото ({{ photos|length }})"
-                            onclick='openPhotoModal({{ photos|tojson }})'>
-                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M1.6 10S4.8 4.5 10 4.5 18.4 10 18.4 10 15.2 15.5 10 15.5 1.6 10 1.6 10z"/>
-                        <circle cx="10" cy="10" r="2.4"/>
-                      </svg>
-                    </button>
+                    {{ photo_viewer_button(photos, 'Открыть фото (' ~ photos|length ~ ')') }}
                     {% endif %}
                     {% if item.status == 'pending' and not item.price_pending and not is_admin_view and not incoming_subcontract
                           and not item.variant_unavailable and (not offer or item.can_choose_variant) %}
@@ -611,6 +614,25 @@
               </tbody>
             </table>
           </div>
+          {% endif %}
+
+          {% if o.recommendations %}
+          <details class="collapsible-panel client-order-recommendations" id="order-recommendations-{{ o.id }}">
+            <summary><span>Рекомендации</span><span class="chev" aria-hidden="true"></span></summary>
+            <div class="collapsible-body">
+              {% for recommendation in o.recommendations %}
+              <article>
+                <div class="note-meta">
+                  <time class="muted" datetime="{{ recommendation.created_at[:10] }}">{{ recommendation.created_at[:10]|ru_date }}</time>
+                  {% if recommendation.photos %}
+                  {{ photo_viewer_button(recommendation.photos, 'Открыть фотографии рекомендации (' ~ recommendation.photos|length ~ ')') }}
+                  {% endif %}
+                </div>
+                <p class="note-text">{{ recommendation.text }}</p>
+              </article>
+              {% endfor %}
+            </div>
+          </details>
           {% endif %}
 
           {% if is_tuning_partner and not incoming_subcontract %}
@@ -962,7 +984,9 @@ function openPhotoModal(photos) {
 function renderPhotoModal() {
   var photo = photoModalPhotos[photoModalIndex];
   if (!photo) return;
-  document.getElementById('photo-modal-img').src = photo.url;
+  var image = document.getElementById('photo-modal-img');
+  image.src = photo.url;
+  image.alt = photo.recommendation ? 'Фото рекомендации' : 'Фото работы';
 
   var commentEl = document.getElementById('photo-modal-comment');
   if (photo.comment) {
