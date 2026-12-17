@@ -33,8 +33,18 @@
     }).then(function (response) {
       return response.json().then(function (result) {
         if (!response.ok) throw new Error(result.error || 'Не удалось сохранить настройку.');
-        config.current = result.url;
-        notify(result.url ? 'Стартовый экран сохранён. Он откроется при следующем входе.' : 'Стандартный стартовый экран восстановлен.');
+        if (result.section) {
+          config.subsections[result.section].current = result.url;
+          document.querySelectorAll('[data-section-entry]').forEach(function (link) {
+            if (link.dataset.sectionEntry === result.section) {
+              link.setAttribute('href', result.url || link.dataset.sectionFallback);
+            }
+          });
+          notify(result.url ? 'Подраздел по умолчанию сохранён.' : 'Подраздел по умолчанию сброшен.');
+        } else {
+          config.current = result.url;
+          notify(result.url ? 'Стартовый экран сохранён. Он откроется при следующем входе.' : 'Стандартный стартовый экран восстановлен.');
+        }
         close();
         if (trigger) trigger.focus();
       });
@@ -64,7 +74,13 @@
     label.className = 'start-page-menu-title';
     label.textContent = link.textContent.trim().replace(/\s+/g, ' ');
     menu.appendChild(label);
-    addButton(config.current === href ? '✓ Выбран стартовым экраном' : 'Открывать по умолчанию', config.links[href]);
+    var subnav = link.closest('[data-default-section]');
+    var subsection = subnav && (config.subsections || {})[subnav.dataset.defaultSection];
+    if (subsection && !link.hasAttribute('data-section-shortcut') && subsection.links[href]) {
+      addButton(subsection.current === href ? '✓ Подраздел по умолчанию' : 'Сделать подразделом по умолчанию', subsection.links[href]);
+      if (subsection.current) addButton('Сбросить подраздел по умолчанию', subsection.reset);
+    }
+    addButton(config.current === href ? '✓ Выбран стартовым экраном' : 'Сделать стартовым экраном системы', config.links[href]);
     if (config.current) addButton('Сбросить стартовый экран', config.reset);
     menu.hidden = false;
     var box = menu.getBoundingClientRect();

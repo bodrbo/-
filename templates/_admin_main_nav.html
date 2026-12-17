@@ -18,20 +18,20 @@
   </div>
   <nav class="main-nav{{ ' manager-main-nav' if manager_view }}" id="mainNav" aria-label="Главное меню">
   {% if manager_view %}
-  <a href="{{ url_for('schedule.index') }}" class="{{ 'active' if active_page == 'schedule' }}">
+  <a href="{{ section_entry('schedule', url_for('schedule.index')) }}" data-section-entry="schedule" data-section-fallback="{{ url_for('schedule.index') }}" class="{{ 'active' if active_page == 'schedule' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <rect x="2.5" y="4.5" width="15" height="13" rx="2"/><path d="M6 2.5v4M14 2.5v4M2.5 8h15M6 11h2M10 11h2M14 11h.01M6 14h2M10 14h2"/>
     </svg>
     <span class="nav-label">Расписание</span>
   </a>
-  <a href="{{ url_for('tuning_clients', section='excursion') }}" class="{{ 'active' if active_page == 'clients' }}">
+  <a href="{{ section_entry('clients', url_for('tuning_clients', section='excursion')) }}" data-section-entry="clients" data-section-fallback="{{ url_for('tuning_clients', section='excursion') }}" class="{{ 'active' if active_page == 'clients' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="6.5" cy="6.5" r="2.5"/>
       <path d="M2.3 16c.4-3.1 1.8-5 4.2-5s3.8 1.9 4.2 5M13 5h4.5M13 9h4.5M13 13h3.2"/>
     </svg>
     <span class="nav-label">Клиенты и партнеры</span>
   </a>
-  <a href="{{ url_for('excursion_services.index') }}" class="{{ 'active' if active_page == 'services' }}">
+  <a href="{{ section_entry('services', url_for('excursion_services.index')) }}" data-section-entry="services" data-section-fallback="{{ url_for('excursion_services.index') }}" class="{{ 'active' if active_page == 'services' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 4.5h14v11H3zM6 8h8M6 11h5"/><circle cx="14.5" cy="13.5" r="1"/>
     </svg>
@@ -44,7 +44,7 @@
     <span class="nav-label">AI-помощник</span>
   </a>
   {% else %}
-  <a href="{{ url_for('index') }}" class="{{ 'active' if active_page == 'payroll' }}">
+  <a href="{{ section_entry('payroll', url_for('index')) }}" data-section-entry="payroll" data-section-fallback="{{ url_for('index') }}" class="{{ 'active' if active_page == 'payroll' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <rect x="2.3" y="6" width="15.4" height="8" rx="1.8"/>
       <circle cx="10" cy="10" r="2"/>
@@ -53,7 +53,8 @@
     <span class="nav-label">Зарплаты</span>
   </a>
   {% if demo_module_enabled('excursions') or demo_module_enabled('tuning') %}
-  <a href="{{ url_for('schedule.index' if demo_module_enabled('excursions') else 'tuning_schedule.index') }}"
+  {% set schedule_entry = url_for('schedule.index' if demo_module_enabled('excursions') else 'tuning_schedule.index') %}
+  <a href="{{ section_entry('schedule', schedule_entry) }}" data-section-entry="schedule" data-section-fallback="{{ schedule_entry }}"
      class="{{ 'active' if active_page == 'schedule' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <rect x="2.5" y="4.5" width="15" height="13" rx="2"/><path d="M6 2.5v4M14 2.5v4M2.5 8h15M6 11h2M10 11h2M14 11h.01M6 14h2M10 14h2"/>
@@ -62,7 +63,7 @@
   </a>
   {% endif %}
   {% if demo_module_enabled('excursions') or demo_module_enabled('tuning') %}
-  <a href="{{ url_for('excursion_services.index' if demo_module_enabled('excursions') else 'excursion_services.tuning') }}" class="{{ 'active' if active_page == 'services' }}">
+  <a href="{{ section_entry('services', url_for('excursion_services.index' if demo_module_enabled('excursions') else 'excursion_services.tuning')) }}" data-section-entry="services" data-section-fallback="{{ url_for('excursion_services.index' if demo_module_enabled('excursions') else 'excursion_services.tuning') }}" class="{{ 'active' if active_page == 'services' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 4.5h14v11H3zM6 8h8M6 11h5"/><circle cx="14.5" cy="13.5" r="1"/>
     </svg>
@@ -81,7 +82,7 @@
   {% endif %}
   {% endif %}
   {% if demo_module_enabled('tuning') %}
-  <a href="{{ url_for('tuning_index') }}" class="{{ 'active' if active_page == 'tuning' }}" data-tour-target="nav-tuning">
+  <a href="{{ section_entry('tuning', url_for('tuning_index')) }}" data-section-entry="tuning" data-section-fallback="{{ url_for('tuning_index') }}" class="{{ 'active' if active_page == 'tuning' }}" data-tour-target="nav-tuning">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M14.7 3.3a4 4 0 0 1-5.1 5.4L4.4 13.9a1.6 1.6 0 0 0 2.3 2.3l5.2-5.2a4 4 0 0 0 5.4-5.1l-2.6 2.6-1.9-.4-.4-1.9 2.6-2.6z"/>
     </svg>
@@ -89,7 +90,7 @@
   </a>
   {% endif %}
   {% if not is_demo_tenant %}
-  <a href="{{ url_for('dealer.orders') }}" class="{{ 'active' if active_page == 'dealer' }}">
+  <a href="{{ section_entry('dealer', url_for('dealer.orders')) }}" data-section-entry="dealer" data-section-fallback="{{ url_for('dealer.orders') }}" class="{{ 'active' if active_page == 'dealer' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M2.5 12.5h15l-1.6 3H4.1zM4 12.5l1.2-4h9.6l1.2 4M10 8.5V4M10 4l3 1.6"/>
     </svg>
@@ -97,7 +98,7 @@
   </a>
   {% endif %}
   {% if demo_module_enabled('tuning') or demo_module_enabled('excursions') %}
-  <a href="{{ url_for('tuning_clients', section='tuning' if demo_module_enabled('tuning') else 'excursion') }}" class="{{ 'active' if active_page == 'clients' }}">
+  <a href="{{ section_entry('clients', url_for('tuning_clients', section='tuning' if demo_module_enabled('tuning') else 'excursion')) }}" data-section-entry="clients" data-section-fallback="{{ url_for('tuning_clients', section='tuning' if demo_module_enabled('tuning') else 'excursion') }}" class="{{ 'active' if active_page == 'clients' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="6.5" cy="6.5" r="2.5"/>
       <path d="M2.3 16c.4-3.1 1.8-5 4.2-5s3.8 1.9 4.2 5M13 5h4.5M13 9h4.5M13 13h3.2"/>
@@ -114,7 +115,7 @@
     <span class="nav-label">Флот</span>
   </a>
   {% endif %}
-  <a href="{{ url_for('employees.index') }}" class="{{ 'active' if active_page == 'employees' }}">
+  <a href="{{ section_entry('employees', url_for('employees.index')) }}" data-section-entry="employees" data-section-fallback="{{ url_for('employees.index') }}" class="{{ 'active' if active_page == 'employees' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="7" cy="6" r="2.4"/><circle cx="14" cy="7" r="1.9"/>
       <path d="M2.8 16c.3-3 1.7-5 4.2-5s4 2 4.3 5M11.2 12c.8-.8 1.7-1.2 2.8-1.2 2.1 0 3.2 1.7 3.4 4.2"/>
@@ -122,7 +123,7 @@
     <span class="nav-label">Сотрудники</span>
   </a>
   {% if demo_module_enabled('analytics') or demo_module_enabled('excursions') %}
-  <a href="{{ url_for('analytics_index') if demo_module_enabled('analytics') else url_for('analytics_trips') }}" class="{{ 'active' if active_page == 'analytics' }}">
+  <a href="{{ section_entry('analytics', url_for('analytics_index') if demo_module_enabled('analytics') else url_for('analytics_trips')) }}" data-section-entry="analytics" data-section-fallback="{{ url_for('analytics_index') if demo_module_enabled('analytics') else url_for('analytics_trips') }}" class="{{ 'active' if active_page == 'analytics' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M2.5 16.5h15M5.5 16V10.5M10 16V4M14.5 16V11.5"/>
     </svg>
@@ -138,14 +139,14 @@
   </a>
   {% endif %}
   {% if demo_module_enabled('supply') %}
-  <a href="{{ url_for('supply_warehouses') }}" class="{{ 'active' if active_page == 'supply' }}">
+  <a href="{{ section_entry('supply', url_for('supply_warehouses')) }}" data-section-entry="supply" data-section-fallback="{{ url_for('supply_warehouses') }}" class="{{ 'active' if active_page == 'supply' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M10 2.3l7 3.5v8.4l-7 3.5-7-3.5V5.8l7-3.5zM3 5.8l7 3.5 7-3.5M10 9.3v8.4"/>
     </svg>
     <span class="nav-label">Снабжение</span>
   </a>
   {% endif %}
-  <a href="{{ url_for('settings.index') }}" class="{{ 'active' if active_page == 'settings' }}">
+  <a href="{{ section_entry('settings', url_for('settings.index')) }}" data-section-entry="settings" data-section-fallback="{{ url_for('settings.index') }}" class="{{ 'active' if active_page == 'settings' }}">
     <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="10" cy="10" r="2.5"/><path d="M8.7 2.7h2.6l.5 2a6 6 0 0 1 1.3.8l2-.6 1.3 2.2-1.5 1.4a6.2 6.2 0 0 1 0 1.5l1.5 1.4-1.3 2.2-2-.6a6 6 0 0 1-1.3.8l-.5 2H8.7l-.5-2a6 6 0 0 1-1.3-.8l-2 .6-1.3-2.2L5.1 10a6.2 6.2 0 0 1 0-1.5L3.6 7.1l1.3-2.2 2 .6a6 6 0 0 1 1.3-.8l.5-2z"/>
     </svg>

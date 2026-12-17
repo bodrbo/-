@@ -36,7 +36,7 @@
 </header>
 
 <main class="wrap software-requests-page">
-  <nav class="sub-tabs software-settings-tabs" aria-label="Разделы настроек">
+  <nav data-default-section="settings" class="sub-tabs software-settings-tabs" aria-label="Разделы настроек">
     <a href="{{ url_for('settings.index') }}">Общие настройки</a>
     <a href="{{ url_for('software_requests.index') }}">Заявки на доработку софта</a>
     <a href="{{ url_for('db_backup.index') }}" class="active">Резервные копии</a>

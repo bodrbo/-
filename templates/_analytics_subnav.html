@@ -1,4 +1,4 @@
-<nav class="sub-tabs" aria-label="Разделы аналитики">
+<nav data-default-section="analytics" class="sub-tabs" aria-label="Разделы аналитики">
   {% if demo_module_enabled('analytics') %}
   <a href="{{ url_for('analytics_summary') }}" class="{{ 'active' if sub_page == 'summary' }}">Сводка</a>
   <a href="{{ url_for('analytics_index') }}" class="{{ 'active' if sub_page == 'transactions' }}">Транзакции</a>

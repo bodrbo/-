@@ -85,7 +85,7 @@ class DemoSchemaMigrationTests(unittest.TestCase):
         html = response.get_data(as_text=True)
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn('<nav class="sub-tabs">', html)
+        self.assertIn('<nav data-default-section="schedule" class="sub-tabs">', html)
         self.assertIn(">Экскурсии</a>", html)
         self.assertIn(">Тюнинг</a>", html)
 

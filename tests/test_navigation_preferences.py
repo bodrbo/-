@@ -26,6 +26,7 @@ class NavigationPreferenceTests(unittest.TestCase):
             db = application.get_db()
             for account_id in self.ids:
                 db.execute("DELETE FROM navigation_preferences WHERE owner_type='admin' AND owner_id=?", (account_id,))
+                db.execute("DELETE FROM section_navigation_preferences WHERE owner_type='admin' AND owner_id=?", (account_id,))
                 db.execute("DELETE FROM admin_accounts WHERE id=?", (account_id,))
             db.commit()
 
@@ -82,6 +83,34 @@ class NavigationPreferenceTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session.clear()
         self.assertEqual(self.save(token).status_code, 401)
+
+    def test_subsection_defaults_are_independent_of_global_start_and_other_sections(self):
+        tuning = self.config()["subsections"]["tuning"]
+        services = self.config("/services")["subsections"]["services"]
+        with application.app.test_request_context():
+            board = application.url_for("tuning_projects_board")
+        self.assertEqual(self.save(tuning["links"][board]).get_json()["section"], "tuning")
+        self.assertEqual(self.save(services["links"]["/services/tuning"]).status_code, 200)
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+        other_device = application.app.test_client()
+        with other_device.session_transaction() as session:
+            session["admin_id"] = self.ids[0]
+        html = other_device.get("/tuning").get_data(as_text=True)
+        self.assertIn(f'href="{board}" data-section-entry="tuning"', html)
+        self.assertIn('href="/services/tuning" data-section-entry="services"', html)
+        self.assertIn('href="/tuning" class="active"', html)
+
+        self.login(self.ids[1])
+        self.assertEqual(self.save(tuning["links"][board]).status_code, 403)
+        html = self.client.get("/tuning").get_data(as_text=True)
+        self.assertIn('href="/tuning" data-section-entry="tuning"', html)
+
+        self.login(self.ids[0])
+        self.assertEqual(self.save(tuning["reset"]).status_code, 200)
+        html = self.client.get("/tuning").get_data(as_text=True)
+        self.assertIn('href="/tuning" data-section-entry="tuning"', html)
+        self.assertIn('href="/services/tuning" data-section-entry="services"', html)
 
 
 if __name__ == "__main__":

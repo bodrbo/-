@@ -16,7 +16,7 @@
     <span class="sub-tabs-toggle-cta">Выбрать раздел<span class="chev" aria-hidden="true"></span></span>
   </button>
 <div class="sub-tabs-panel" id="tuningSubTabs">
-<nav class="sub-tabs">
+<nav data-default-section="tuning" class="sub-tabs">
   {% for key, href, label, tour in tuning_subnav_tabs %}
   <a {% if sub_page == key %}aria-current="page" {% endif %}href="{{ href }}" class="{{ 'active' if sub_page == key }}"{% if tour %} data-tour-target="{{ tour }}"{% endif %}>{{ label }}</a>
   {% endfor %}

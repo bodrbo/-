@@ -70,12 +70,12 @@
 
 <main class="wrap{{ ' dealer-orders-page' if sub_page in ('orders', 'goods') }}">
 
-  <nav class="sub-tabs">
+  <nav data-default-section="dealer" class="sub-tabs">
     <a href="{{ url_for('dealer.orders') }}" class="{{ 'active' if sub_page == 'orders' }}">Лодки и моторы</a>
     <a href="{{ url_for('dealer.goods') }}" class="{{ 'active' if sub_page == 'goods' }}">Морские товары</a>
     <a href="{{ url_for('dealer.prices') }}" class="{{ 'active' if sub_page == 'prices' }}">Прайс-лист</a>
-    <a href="{{ url_for('tuning_boat_catalog') }}">Каталог лодок</a>
-    <a href="{{ url_for('tuning_motor_catalog') }}">Каталог моторов</a>
+    <a data-section-shortcut href="{{ url_for('tuning_boat_catalog') }}">Каталог лодок</a>
+    <a data-section-shortcut href="{{ url_for('tuning_motor_catalog') }}">Каталог моторов</a>
   </nav>
 
   {% if notice %}

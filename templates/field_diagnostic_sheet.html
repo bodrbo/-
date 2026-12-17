@@ -35,7 +35,7 @@
 
 <main class="wrap field-diagnostic-run-page">
   {% include '_tuning_subnav.html' %}
-  <nav class="sub-tabs sub-tabs-nested" aria-label="Виды диагностики">
+  <nav data-default-section="tuning" class="sub-tabs sub-tabs-nested" aria-label="Виды диагностики">
     <a href="{{ url_for('tuning_diagnostics') }}">Корпусная диагностика</a>
     <a href="{{ url_for('field_diagnostics.index') }}" class="active">Выездная диагностика</a>
   </nav>

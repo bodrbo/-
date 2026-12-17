@@ -70,7 +70,7 @@
 
 <main class="wrap">
 
-  <nav class="sub-tabs">
+  <nav data-default-section="supply" class="sub-tabs">
     <a href="{{ url_for('supply_warehouses') }}" class="{{ 'active' if sub_page == 'warehouses' }}">Склады</a>
     <a href="{{ url_for('supply_catalog') }}" class="{{ 'active' if sub_page == 'catalog' }}">Каталог</a>
     <a href="{{ url_for('supply_lockers') }}" class="{{ 'active' if sub_page == 'lockers' }}">Постаматы</a>

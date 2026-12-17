@@ -58,7 +58,7 @@
 
 <main class="wrap">
   {% include '_tuning_subnav.html' %}
-  <nav class="sub-tabs sub-tabs-nested" aria-label="Виды диагностики">
+  <nav data-default-section="tuning" class="sub-tabs sub-tabs-nested" aria-label="Виды диагностики">
     <a href="{{ url_for('tuning_diagnostics') }}" class="{{ 'active' if diag_page == 'hull' }}">Корпусная диагностика</a>
     <a href="{{ url_for('field_diagnostics.index') }}" class="{{ 'active' if diag_page == 'field' }}">Выездная диагностика</a>
   </nav>

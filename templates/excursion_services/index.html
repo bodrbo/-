@@ -36,7 +36,7 @@
 </header>
 
 <main class="wrap excursion-services-page">
-  <nav class="sub-tabs" aria-label="Направления услуг">
+  <nav data-default-section="services" class="sub-tabs" aria-label="Направления услуг">
     {% if demo_module_enabled('excursions') %}
     <a href="{{ url_for('excursion_services.index') }}" class="{{ 'active' if service_workspace == 'excursions' }}" {% if service_workspace == 'excursions' %}aria-current="page"{% endif %}>Экскурсии</a>
     {% endif %}
@@ -55,7 +55,7 @@
   <div class="excursion-services-notice excursion-services-notice-{{ notice.type }}" role="status">{{ notice.message }}</div>
   {% endif %}
 
-  <nav class="sub-tabs excursion-service-tabs" aria-label="Категории экскурсионных услуг">
+  <nav data-default-section="services" class="sub-tabs excursion-service-tabs" aria-label="Категории экскурсионных услуг">
     {% for value, label in service_types.items() %}
     <a href="{{ url_for('excursion_services.index', section=value) }}" class="{{ 'active' if section == value }}">
       <span>{{ label }}</span><b>{{ service_counts[value] }}</b>

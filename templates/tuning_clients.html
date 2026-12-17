@@ -64,7 +64,7 @@
 </header>
 
 <main class="wrap tuning-clients-page">
-  <nav class="sub-tabs client-directory-tabs" aria-label="Разделы базы клиентов и партнеров">
+  <nav data-default-section="clients" class="sub-tabs client-directory-tabs" aria-label="Разделы базы клиентов и партнеров">
     {% if not manager_view and demo_module_enabled('tuning') %}
     <a href="{{ url_for('tuning_clients', section='tuning') }}" class="{{ 'active' if client_section == 'tuning' and client_relationship == 'client' }}">
       Клиенты тюнинга <span>{{ tuning_clients_count }}</span>

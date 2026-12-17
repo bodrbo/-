@@ -1,5 +1,5 @@
 {% if demo_module_enabled('excursions') and demo_module_enabled('tuning') %}
-<nav class="sub-tabs">
+<nav data-default-section="schedule" class="sub-tabs">
   <a href="{{ url_for('schedule.index') }}" class="{{ 'active' if sub_page == 'excursions' }}">Экскурсии</a>
   <a href="{{ url_for('tuning_schedule.index') }}" class="{{ 'active' if sub_page == 'tuning' }}">Тюнинг</a>
 </nav>
