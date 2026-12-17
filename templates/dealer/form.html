@@ -73,7 +73,7 @@
     <p class="hint">Доп. опции выбираются под каждой лодкой. Цена лодки вводится без опций; в сумме строки опции уже учтены. <a href="{{ url_for('dealer.boat_options') }}" target="_blank" rel="noopener">Каталог доп. опций</a></p>
     <div class="table-scroll">
       <table class="records dealer-items" id="dealerItems">
-        <thead><tr><th>Тип</th><th>Название позиции</th><th>Серийный номер</th><th>Кол-во</th><th>Цена продажи, ₽</th><th>Сумма, ₽</th><th></th></tr></thead>
+        <thead><tr><th>Тип</th><th>Название позиции</th><th>Серийный номер</th><th>Кол-во</th><th>Цена до скидки, ₽</th><th>Скидка за ед.</th><th>Сумма, ₽</th><th></th></tr></thead>
         <tbody id="dealerItemRows"></tbody>
       </table>
     </div>
@@ -88,7 +88,7 @@
     <div class="entry-form">
       <div class="field field-narrow">
         <label for="discount_value">Скидка на весь заказ</label>
-        <input type="text" inputmode="decimal" id="discount_value" name="discount_value" value="{{ ('%g'|format(discount_raw|float)) if discount_raw and discount_raw|float else '' }}" placeholder="0">
+        <input type="text" inputmode="decimal" id="discount_value" name="discount_value" value="{{ discount_raw if form_state else ('%g'|format(discount_raw|float)) if discount_raw else '' }}" placeholder="0">
       </div>
       <div class="field field-narrow">
         <label for="discount_type">Вид скидки</label>
@@ -99,8 +99,8 @@
       </div>
     </div>
     <div class="totals-grid dealer-totals">
-      <div class="panel total-card"><span class="k">Сумма позиций</span><span class="v" id="dealerSubtotal">0 ₽</span></div>
-      <div class="panel total-card"><span class="k">Скидка</span><span class="v" id="dealerDiscount">0 ₽</span></div>
+      <div class="panel total-card"><span class="k">Сумма после скидок на позиции</span><span class="v" id="dealerSubtotal">0 ₽</span></div>
+      <div class="panel total-card"><span class="k">Скидка на весь заказ</span><span class="v" id="dealerDiscount">0 ₽</span></div>
       <div class="panel total-card total-card-grand"><span class="k">Итого к оплате</span><span class="v" id="dealerTotal">0 ₽</span></div>
     </div>
     <div class="field">
@@ -268,6 +268,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='dealer-pricing.js') }}"></script>
 {% if is_goods %}
 {% if order %}{% include 'dealer/_ship_modal.html' %}{% endif %}
 {% include 'dealer/_goods_script.html' %}
@@ -302,13 +303,9 @@
     lists[position.kind].appendChild(option);
   });
 
-  function number(text) {
-    var value = parseFloat(String(text || '').replace(/\s/g, '').replace(',', '.'));
-    return isNaN(value) ? 0 : value;
-  }
-  function money(value) {
-    return value.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' ₽';
-  }
+  var pricing = window.dealerPricing;
+  var number = pricing.number;
+  var money = pricing.money;
   function find(kind, name) {
     var wanted = modelNameKey(name);
     var matches = catalog.filter(function (p) { return p.kind === kind && modelNameKey(p.name) === wanted; });
@@ -331,19 +328,18 @@
         var multiplier = row.querySelector('[name="item_multiplier[]"]').value;
         var sale = number(cost) * number(multiplier);
         row.querySelector('[name="item_price[]"]').value = cost.trim() && multiplier.trim()
-          ? Math.round((sale + Number.EPSILON * Math.max(1, Math.abs(sale))) * 100) / 100 : '';
+          ? pricing.roundMoney(sale) : '';
       }
-      var extras = row.selectedOptions.reduce(function (sum, option) { return sum + number(option.price); }, 0);
-      var line = number(row.querySelector('[name="item_quantity[]"]').value) * (number(row.querySelector('[name="item_price[]"]').value) + extras);
-      row.querySelector('.dealer-line-total').textContent = line ? money(line) : '—';
-      if (row.querySelector('[name="item_name[]"]').value.trim()) { subtotal += line; }
+      var extras = row.selectedOptions.reduce(function (sum, option) {
+        return sum + pricing.netPrice(option.list_price ?? option.price, row.optionDiscounts.get(option.id) || {});
+      }, 0);
+      var base = pricing.netPrice(number(row.querySelector('[name="item_price[]"]').value), row.itemDiscount());
+      var line = number(row.querySelector('[name="item_quantity[]"]').value) * (base + extras);
+      var hasName = row.querySelector('[name="item_name[]"]').value.trim();
+      row.querySelector('.dealer-line-total').textContent = hasName ? money(line) : '—';
+      if (hasName) { subtotal += line; }
     });
-    var type = document.getElementById('discount_type').value;
-    var value = number(document.getElementById('discount_value').value);
-    var discount = type === 'percent' ? subtotal * Math.min(value, 100) / 100 : Math.min(value, subtotal);
-    document.getElementById('dealerSubtotal').textContent = money(subtotal);
-    document.getElementById('dealerDiscount').textContent = discount ? '−' + money(discount) : '0 ₽';
-    document.getElementById('dealerTotal').textContent = money(Math.max(subtotal - discount, 0));
+    pricing.showTotals(subtotal);
   }
 
   function addRow(item) {
@@ -358,6 +354,18 @@
     row.selectedOptions = selectedIds.map(function (id) {
       return snapshots.filter(function (o) { return o.id === id; })[0] || optionCatalog.filter(function (o) { return o.id === id; })[0];
     }).filter(Boolean);
+    row.optionDiscounts = new Map(row.selectedOptions.map(function (option) {
+      return [option.id, {type: option.discount_type || 'percent', value: option.discount_value || ''}];
+    }));
+    if (item.option_discounts_raw != null) {
+      try {
+        var submitted = JSON.parse(item.option_discounts_raw);
+        row.selectedOptions.forEach(function (option) {
+          var discount = submitted && submitted[String(option.id)];
+          if (discount && typeof discount.value === 'string') row.optionDiscounts.set(option.id, discount);
+        });
+      } catch (error) { /* Keep saved discounts when the submitted data is unreadable. */ }
+    }
     var kindOptions = Object.keys(KINDS).map(function (key) {
       return '<option value="' + key + '"' + (key === item.kind ? ' selected' : '') + '>' + esc(KINDS[key]) + '</option>';
     }).join('');
@@ -367,6 +375,7 @@
         '<input type="hidden" name="item_profile_id[]" value="' + esc(item.profile_id) + '">' +
         '<input type="hidden" name="item_id[]" value="' + esc(item.id) + '">' +
         '<input type="hidden" name="item_option_ids[]" value="' + esc(JSON.stringify(selectedIds)) + '">' +
+        '<input type="hidden" name="item_option_discounts[]">' +
         '<input type="hidden" name="item_delivery_city_id[]" value="' + esc(item.delivery_city_id) + '">' +
         '<button type="button" class="btn-secondary dealer-city-pick" aria-haspopup="dialog" hidden></button>' +
         '<div class="dealer-delivery-fields" hidden>' +
@@ -375,14 +384,16 @@
         '</div></td>' +
       '<td><input type="text" name="item_serial[]" maxlength="120" value="' + esc(item.serial_number) + '"></td>' +
       '<td><input type="text" inputmode="numeric" name="item_quantity[]" value="' + esc(item.quantity) + '" style="width:64px;"></td>' +
-      '<td><input type="text" inputmode="decimal" name="item_price[]" value="' + esc(item.base_price != null ? item.base_price : (item.price === 0 || item.price ? Math.round(item.price * 100) / 100 : '')) + '" style="width:130px;"></td>' +
+      '<td><input type="text" inputmode="decimal" name="item_price[]" value="' + esc(item.base_price ?? item.price) + '" style="width:130px;"></td>' +
+      '<td data-item-discount></td>' +
       '<td class="amount dealer-line-total">—</td>' +
       '<td class="row-actions"><button type="button" class="icon-btn danger dealer-remove" title="Убрать позицию">' +
         '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button></td>';
     rows.appendChild(row);
+    row.itemDiscount = pricing.itemDiscount(row.querySelector('[data-item-discount]'), item, recalc);
     var optionRow = document.createElement('tr');
     optionRow.className = 'dealer-option-row';
-    optionRow.innerHTML = '<td colspan="7"><details><summary>Доп. опции лодки <span data-option-count></span></summary><div class="dealer-option-list" data-option-choices></div><p class="hint" data-option-empty>Для этой лодки пока нет опций. Добавьте их в прайс-листе.</p></details></td>';
+    optionRow.innerHTML = '<td colspan="8"><details><summary>Доп. опции лодки <span data-option-count></span></summary><div class="dealer-option-list" data-option-choices></div><p class="hint" data-option-empty>Для этой лодки пока нет опций. Добавьте их в прайс-листе.</p></details></td>';
     rows.appendChild(optionRow);
 
     var kind = row.querySelector('[name="item_kind[]"]');
@@ -440,13 +451,37 @@
         checkbox.setAttribute('aria-label', 'Добавить опцию: ' + o.name);
         var link = document.createElement('button');
         link.type = 'button'; link.className = 'client-product-link';
-        link.textContent = o.name; link.dataset.dealerOption = JSON.stringify(o);
+        link.textContent = o.name;
         var cost = document.createElement('span');
-        cost.className = 'muted'; cost.textContent = money(o.price);
-        line.appendChild(checkbox); line.appendChild(link); line.appendChild(cost);
+        cost.className = 'muted';
+        var controls = document.createElement('div');
+        var caption = document.createElement('span');
+        caption.textContent = 'Скидка';
+        controls.appendChild(caption);
+        controls.hidden = !checked;
+        var readDiscount = pricing.discountFields(controls, row.optionDiscounts.get(o.id) || {},
+          'Скидка на опцию «' + o.name + '»', function () {
+            row.optionDiscounts.set(o.id, readDiscount());
+            showPrice();
+            syncOptions();
+            recalc();
+          });
+        function showPrice() {
+          var base = o.list_price ?? o.price;
+          var price = checkbox.checked ? pricing.netPrice(base, readDiscount()) : base;
+          cost.textContent = price < base ? money(base) + ' → ' + money(price) : money(price);
+          link.dataset.dealerOption = JSON.stringify(Object.assign({}, o, {price: price}));
+        }
+        showPrice();
+        line.append(checkbox, link, cost, controls);
         checkbox.addEventListener('change', function (event) {
           row.selectedOptions = row.selectedOptions.filter(function (p) { return p.id !== o.id; });
-          if (event.target.checked) { row.selectedOptions.push(o); }
+          if (event.target.checked) {
+            row.selectedOptions.push(o);
+            row.optionDiscounts.set(o.id, readDiscount());
+          }
+          controls.hidden = !checkbox.checked;
+          showPrice();
           syncOptions(); recalc();
         });
         choices.appendChild(line);
@@ -456,10 +491,17 @@
     }
     function syncOptions() {
       row.querySelector('[name="item_option_ids[]"]').value = JSON.stringify(row.selectedOptions.map(function (o) { return o.id; }));
+      var discounts = {};
+      row.selectedOptions.forEach(function (option) {
+        var discount = row.optionDiscounts.get(option.id);
+        if (discount) discounts[option.id] = {type: discount.type, value: String(discount.value)};
+      });
+      row.querySelector('[name="item_option_discounts[]"]').value = JSON.stringify(discounts);
       optionRow.querySelector('[data-option-count]').textContent = row.selectedOptions.length ? '(' + row.selectedOptions.length + ' выбрано)' : '';
     }
     kind.addEventListener('change', function () {
       cityId.value = ''; name.value = ''; profile.value = ''; row.selectedOptions = [];
+      row.optionDiscounts.clear();
       price.value = ''; row.querySelector('[name="item_serial[]"]').value = '';
       updateKind(); drawOptions(); recalc();
     });
@@ -467,7 +509,11 @@
       var match = find(kind.value, name.value);
       var previousProfile = profile.value;
       profile.value = match ? match.id : '';
-      if (previousProfile !== profile.value || (!profile.value && name.value !== item.name)) { row.selectedOptions = []; drawOptions(); }
+      if (previousProfile !== profile.value || (!profile.value && name.value !== item.name)) {
+        row.selectedOptions = [];
+        row.optionDiscounts.clear();
+        drawOptions();
+      }
       if (match && match.price != null && !price.value.trim()) { price.value = match.price; }
       recalc();
     }

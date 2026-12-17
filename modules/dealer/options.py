@@ -47,7 +47,10 @@ def item_view(row):
     item["options"] = snapshots(item)
     # The stored selling price includes options, so all existing consumers
     # (cabinet, payments, analytics) continue to see the full equipment price.
-    item["base_price"] = round(item["price"] - sum(o["price"] for o in item["options"]), 2)
+    if item.get("list_price") is None:
+        item["base_price"] = round(item["price"] - sum(o["price"] for o in item["options"]), 2)
+    else:
+        item["base_price"] = item["list_price"]
     return item
 
 

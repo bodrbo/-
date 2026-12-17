@@ -75,6 +75,13 @@ def init_schema(conn):
         conn.execute("ALTER TABLE dealer_order_items ADD COLUMN multiplier REAL NOT NULL DEFAULT 1")
     if "delivery_city_id" not in item_cols:
         conn.execute("ALTER TABLE dealer_order_items ADD COLUMN delivery_city_id TEXT REFERENCES dealer_delivery_cities(kladr_id)")
+    for column, definition in (
+        ("list_price", "REAL"),
+        ("discount_type", "TEXT NOT NULL DEFAULT 'percent'"),
+        ("discount_value", "REAL NOT NULL DEFAULT 0"),
+    ):
+        if column not in item_cols:
+            conn.execute(f"ALTER TABLE dealer_order_items ADD COLUMN {column} {definition}")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS dealer_boat_options (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -96,7 +96,8 @@ def get_order(db, order_id):
 
 def list_items(db, order_id, include_cost=True):
     from .options import item_view
-    columns = "id, order_id, kind, profile_id, product_id, unit, name, serial_number, quantity, price, position, options_json"
+    columns = ("id, order_id, kind, profile_id, product_id, unit, name, serial_number, quantity, price, position, "
+               "options_json, list_price, discount_type, discount_value")
     if include_cost:
         columns += ", cost_price, multiplier, delivery_city_id"
     return [item_view(row) for row in db.execute(

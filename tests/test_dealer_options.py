@@ -254,6 +254,70 @@ class DealerOptionsTests(unittest.TestCase):
         self.assertIn(option['photo_filename'], page)
         self.assertEqual(self.rows('SELECT id FROM supply_writeoffs WHERE dealer_order_id = ?', (order['id'],)), [])
 
+    def test_line_and_option_discounts_are_independent_and_survive_editing(self):
+        canopy = self.create_option()
+        cover = self.create_option(name='Чехол', price='10000')
+        form = self.order_form([canopy['id'], cover['id']], quantity='2', discount_value='5')
+        form['item_discount_type[]'] = 'percent'
+        form['item_discount_value[]'] = '10'
+        form['item_option_discounts[]'] = json.dumps({
+            str(canopy['id']): {'type': 'amount', 'value': '2500'},
+            str(cover['id']): {'type': 'percent', 'value': '50'},
+        })
+        self.assertEqual(self.client.post('/dealer/orders/new', data=form).status_code, 302)
+        order = self.fixture.order()
+        self.assertEqual((order['subtotal'], order['total']), (235000, 223250))
+        line = self.fixture.items(order['id'])[0]
+        self.assertEqual((line['price'], line['list_price'], line['discount_value']), (117500, 100000, 10))
+        snapshots = json.loads(line['options_json'])
+        self.assertEqual([(o['price'], o['list_price']) for o in snapshots], [(22500, 25000), (5000, 10000)])
+
+        url = f"/dealer/orders/{order['id']}"
+        page = self.client.get(url).get_data(as_text=True)
+        data = json.loads(re.search(
+            r'<script id="dealerItemsData" type="application/json">(.*?)</script>', page, re.S,
+        )[1])
+        self.assertEqual((data[0]['base_price'], data[0]['discount_value'], data[0]['options']),
+                         (100000, 10, snapshots))
+
+        with a.app.app_context():
+            db = a.get_db()
+            db.execute("UPDATE dealer_boat_options SET price=40000 WHERE id=?", (canopy['id'],))
+            db.commit()
+        form['item_id[]'] = str(line['id'])
+        form['item_discount_value[]'] = ''
+        form['item_option_discounts[]'] = json.dumps({
+            str(canopy['id']): {'type': 'amount', 'value': ''},
+            str(cover['id']): {'type': 'percent', 'value': '50'},
+        })
+        self.assertEqual(self.client.post(url, data=form).status_code, 302)
+        line = self.fixture.items(order['id'])[0]
+        self.assertIsNone(line['list_price'])
+        self.assertEqual(line['price'], 130000)
+        self.assertEqual([o['price'] for o in json.loads(line['options_json'])], [25000, 5000])
+        self.assertEqual(self.fixture.order()['total'], 247000)
+
+    def test_rejects_discount_larger_than_its_own_price_and_preserves_input(self):
+        option = self.create_option()
+        form = self.order_form([option['id']])
+        form['item_discount_type[]'] = 'amount'
+        form['item_discount_value[]'] = '100001'
+        discount = {str(option['id']): {'type': 'percent', 'value': '12,5'}}
+        form['item_option_discounts[]'] = json.dumps(discount)
+        response = self.client.post('/dealer/orders/new', data=form)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Скидка не может быть больше цены за единицу.', response.get_data(as_text=True))
+        data = json.loads(re.search(
+            r'<script id="dealerItemsData" type="application/json">(.*?)</script>', response.get_data(as_text=True), re.S,
+        )[1])
+        self.assertEqual((data[0]['discount_value'], json.loads(data[0]['option_discounts_raw'])), ('100001', discount))
+        form['item_discount_value[]'] = '100'
+        form['item_option_discounts[]'] = json.dumps({str(option['id']): {'type': 'amount', 'value': '25001'}})
+        response = self.client.post('/dealer/orders/new', data=form)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Доп. опция «Тент для лодки»: Скидка не может быть больше цены', response.get_data(as_text=True))
+        self.assertIsNone(self.fixture.order())
+
     def test_saved_snapshots_survive_price_photo_changes_and_archiving(self):
         option = self.create_option()
         order = self.create_order([option['id']])

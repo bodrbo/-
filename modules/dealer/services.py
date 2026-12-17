@@ -43,12 +43,81 @@ def _date(raw):
 
 def order_totals(items, discount_type, discount_value):
     """(subtotal, total): the sum of the lines less the order-wide discount."""
-    subtotal = round(sum(item["quantity"] * item["price"] for item in items), 2)
+    subtotal = sum(
+        (Decimal(str(item["quantity"])) * Decimal(str(item["price"])) for item in items),
+        Decimal(0),
+    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    discount = Decimal(str(discount_value))
     if discount_type == "percent":
-        total = subtotal * (1 - discount_value / 100)
+        total = subtotal * (1 - discount / 100)
     else:
-        total = subtotal - discount_value
-    return subtotal, round(max(total, 0), 2)
+        total = subtotal - discount
+    return float(subtotal), float(max(total, Decimal(0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _row_discounts(form):
+    types = form.getlist("item_discount_type[]")
+    values = form.getlist("item_discount_value[]")
+    return [
+        (types[i] if i < len(types) else "percent", values[i] if i < len(values) else "")
+        for i in range(len(form.getlist("item_name[]")))
+    ]
+
+
+def _price_with_discount(price, discount_type, raw_value):
+    """Validate a discount in percent or rubles per unit and return price fields."""
+    price = round(price, 2)
+    if not str(raw_value).strip():
+        return {"price": price}
+    value = _number(raw_value)
+    if value is None or value < 0:
+        raise ValueError("Скидка должна быть числом не меньше нуля.")
+    if not value:
+        return {"price": price}
+    if discount_type not in DISCOUNT_TYPES:
+        raise ValueError("Выберите скидку в процентах или рублях.")
+    if discount_type == "percent" and value > 100:
+        raise ValueError("Скидка в процентах не может превышать 100%.")
+    if discount_type == "amount" and value > price:
+        raise ValueError("Скидка не может быть больше цены за единицу.")
+    base = Decimal(str(price))
+    taken = Decimal(str(value))
+    if discount_type == "percent":
+        taken = base * taken / 100
+    return {
+        "price": float((base - taken).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        "list_price": price, "discount_type": discount_type, "discount_value": value,
+    }
+
+
+def _apply_option_discounts(chosen, raw):
+    if not raw:
+        return chosen
+    try:
+        discounts = json.loads(raw)
+        if not isinstance(discounts, dict) or set(discounts) - {str(o["id"]) for o in chosen}:
+            raise ValueError
+        if any(not isinstance(d, dict) or not isinstance(d.get("type"), str)
+               or not isinstance(d.get("value"), str) for d in discounts.values()):
+            raise ValueError
+    except (ValueError, RecursionError):
+        raise ValueError("Некорректные скидки на доп. опции.") from None
+    results = []
+    for option in chosen:
+        discount = discounts.get(str(option["id"]))
+        if discount is None:
+            results.append(option)
+            continue
+        try:
+            prices = _price_with_discount(
+                option.get("list_price", option["price"]), discount["type"], discount["value"],
+            )
+        except ValueError as error:
+            raise ValueError(f"Доп. опция «{option['name']}»: {error}") from None
+        snapshot = {key: value for key, value in option.items()
+                    if key not in ("list_price", "discount_type", "discount_value")}
+        results.append(dict(snapshot, **prices))
+    return results
 
 
 def _parse_equipment_items(form, known_profiles, errors, known_options=None, existing_items=None,
@@ -64,6 +133,8 @@ def _parse_equipment_items(form, known_profiles, errors, known_options=None, exi
     multipliers = form.getlist("item_multiplier[]")
     city_ids = form.getlist("item_delivery_city_id[]")
     option_ids = form.getlist("item_option_ids[]")
+    option_discounts = form.getlist("item_option_discounts[]")
+    row_discounts = _row_discounts(form)
     item_ids = form.getlist("item_id[]")
     items = []
     for index, raw_name in enumerate(names):
@@ -136,10 +207,17 @@ def _parse_equipment_items(form, known_profiles, errors, known_options=None, exi
         if option_error:
             errors.append(f"{label}: {option_error}")
             continue
+        try:
+            amounts = _price_with_discount(price, *row_discounts[index])
+            chosen = _apply_option_discounts(chosen, option_discounts[index] if index < len(option_discounts) else "")
+        except ValueError as error:
+            errors.append(f"{label}: {error}")
+            continue
+        amounts["price"] = round(amounts["price"] + sum(o["price"] for o in chosen), 2)
         items.append({
             "kind": kind, "profile_id": profile_id, "product_id": None, "unit": DEFAULT_GOODS_UNIT,
             "name": name, "serial_number": serial, "quantity": int(quantity),
-            "price": round(price + sum(o["price"] for o in chosen), 2),
+            **amounts,
             "cost_price": cost, "multiplier": multiplier, "delivery_city_id": city_id,
             "options_json": json.dumps(chosen, ensure_ascii=False),
         })
@@ -156,6 +234,7 @@ def _parse_goods_items(form, known_products, errors):
     units = form.getlist("item_unit[]")
     quantities = form.getlist("item_quantity[]")
     prices = form.getlist("item_price[]")
+    row_discounts = _row_discounts(form)
     items = []
     for index, raw_name in enumerate(names):
         name = " ".join(raw_name.split())
@@ -185,9 +264,14 @@ def _parse_goods_items(form, known_products, errors):
         if len(name) > 200:
             errors.append(f"{label}: слишком длинное название.")
             continue
+        try:
+            amounts = _price_with_discount(price, *row_discounts[index])
+        except ValueError as error:
+            errors.append(f"{label}: {error}")
+            continue
         items.append({
             "kind": GOODS_KIND, "profile_id": None, "product_id": product_id, "unit": unit, "name": name,
-            "serial_number": "", "quantity": quantity, "price": round(price, 2),
+            "serial_number": "", "quantity": quantity, **amounts,
         })
     return items
 
@@ -263,11 +347,12 @@ def insert_items(db, order_id, items):
     for position, item in enumerate(items):
         db.execute(
             "INSERT INTO dealer_order_items (order_id, kind, profile_id, product_id, unit, name, serial_number, "
-            "quantity, price, position, options_json, cost_price, multiplier, delivery_city_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "quantity, price, position, options_json, cost_price, multiplier, delivery_city_id, "
+            "list_price, discount_type, discount_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (order_id, item["kind"], item["profile_id"], item["product_id"], item["unit"], item["name"],
              item["serial_number"], item["quantity"], item["price"], position, item.get("options_json", "[]"),
-             item.get("cost_price", 0), item.get("multiplier", 1), item.get("delivery_city_id")),
+             item.get("cost_price", 0), item.get("multiplier", 1), item.get("delivery_city_id"),
+             item.get("list_price"), item.get("discount_type", "percent"), item.get("discount_value", 0)),
         )
 
 

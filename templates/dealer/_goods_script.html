@@ -18,13 +18,9 @@
     list.appendChild(option);
   });
 
-  function number(text) {
-    var value = parseFloat(String(text || '').replace(/\s/g, '').replace(',', '.'));
-    return isNaN(value) ? 0 : value;
-  }
-  function money(value) {
-    return Math.round(value).toLocaleString('ru-RU') + ' ₽';
-  }
+  var pricing = window.dealerPricing;
+  var number = pricing.number;
+  var money = pricing.money;
   function find(text) {
     var wanted = String(text || '').trim().toLowerCase();
     if (!wanted) { return null; }
@@ -42,16 +38,13 @@
   function recalc() {
     var subtotal = 0;
     rows.querySelectorAll('tr').forEach(function (row) {
-      var line = number(row.querySelector('[name="item_quantity[]"]').value) * number(row.querySelector('[name="item_price[]"]').value);
-      row.querySelector('.dealer-line-total').textContent = line ? money(line) : '—';
-      if (row.querySelector('[name="item_name[]"]').value.trim()) { subtotal += line; }
+      var price = pricing.netPrice(number(row.querySelector('[name="item_price[]"]').value), row.itemDiscount());
+      var line = number(row.querySelector('[name="item_quantity[]"]').value) * price;
+      var hasName = row.querySelector('[name="item_name[]"]').value.trim();
+      row.querySelector('.dealer-line-total').textContent = hasName ? money(line) : '—';
+      if (hasName) { subtotal += line; }
     });
-    var type = document.getElementById('discount_type').value;
-    var value = number(document.getElementById('discount_value').value);
-    var discount = type === 'percent' ? subtotal * Math.min(value, 100) / 100 : Math.min(value, subtotal);
-    document.getElementById('dealerSubtotal').textContent = money(subtotal);
-    document.getElementById('dealerDiscount').textContent = discount ? '−' + money(discount) : '0 ₽';
-    document.getElementById('dealerTotal').textContent = money(Math.max(subtotal - discount, 0));
+    pricing.showTotals(subtotal);
   }
 
   function addRow(item) {
@@ -66,11 +59,13 @@
         '<span class="hint dealer-goods-state"></span></td>' +
       '<td><input type="text" inputmode="decimal" name="item_quantity[]" value="' + esc(item.quantity) + '" style="width:72px;"></td>' +
       '<td><select name="item_unit[]">' + unitOptions + '</select></td>' +
-      '<td><input type="text" inputmode="decimal" name="item_price[]" value="' + esc(item.price === 0 || item.price ? Math.round(item.price * 100) / 100 : '') + '" style="width:130px;"></td>' +
+      '<td><input type="text" inputmode="decimal" name="item_price[]" value="' + esc(item.base_price ?? item.price) + '" style="width:130px;"></td>' +
+      '<td data-item-discount></td>' +
       '<td class="amount dealer-line-total">—</td>' +
       '<td class="row-actions"><button type="button" class="icon-btn danger dealer-remove" title="Убрать товар">' +
         '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button></td>';
     rows.appendChild(row);
+    row.itemDiscount = pricing.itemDiscount(row.querySelector('[data-item-discount]'), item, recalc);
 
     var name = row.querySelector('[name="item_name[]"]');
     var product = row.querySelector('[name="item_product_id[]"]');

@@ -119,6 +119,18 @@ class DealerGoodsTests(unittest.TestCase):
             return [dict(r) for r in application_module.get_db().execute(
                 "SELECT * FROM dealer_order_items WHERE order_id = ? ORDER BY position", (order_id,)).fetchall()]
 
+    def test_discount_on_goods_is_per_unit_with_fractional_quantity(self):
+        form = self.form(items=[(self.film_id, FILM, "sqm", "2,5", "800")], discount_value="10")
+        form["item_discount_type[]"] = "amount"
+        form["item_discount_value[]"] = "75,50"
+        self.assertEqual(self.client.post("/dealer/goods/new", data=form).status_code, 302)
+        order = self.order()
+        item = self.items(order["id"])[0]
+        self.assertEqual((item["price"], item["list_price"], item["discount_value"]), (724.5, 800, 75.5))
+        self.assertEqual((order["subtotal"], order["total"]), (1811.25, 1630.13))
+        self.assertEqual(self.client.post(f"/dealer/orders/{order['id']}", data=form).status_code, 302)
+        self.assertEqual(self.order()["total"], order["total"])
+
     # ---- navigation
 
     def test_the_subsection_is_in_the_tabs_and_the_pages_open(self):

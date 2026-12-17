@@ -69,6 +69,14 @@ class DealerDeliveryTests(unittest.TestCase):
         order = self.fixture.order()
         return order, self.fixture.items(order['id'])
 
+    def test_delivery_discount_is_based_on_calculated_sale_price(self):
+        form = self.form(cost='10000', multiplier='1,25', mixed=True)
+        form.setlist('item_discount_type[]', ['percent', 'amount'])
+        form.setlist('item_discount_value[]', ['', '500'])
+        order, items = self.saved_items(self.client.post('/dealer/orders/new', data=form))
+        self.assertEqual((items[1]['cost_price'], items[1]['multiplier']), (10000, 1.25))
+        self.assertEqual((items[1]['list_price'], items[1]['price'], order['total']), (12500, 12000, 124000))
+
     def test_delivery_calculates_price_and_order_discount_in_a_mixed_order(self):
         order, items = self.saved_items(self.client.post(
             '/dealer/orders/new', data=self.form(mixed=True, discount_value='10')))

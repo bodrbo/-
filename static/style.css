@@ -4117,6 +4117,10 @@ tr.dealer-cancelled td { opacity: 0.55; }
 .dealer-ship-problem { color: var(--danger); font-size: 13px; margin: 8px 0 0; }
 .dealer-k { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
 .dealer-items input[type="text"], .dealer-items select { min-width: 0; }
+.dealer-discount-fields { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dealer-discount-fields[hidden] { display: none; }
+.dealer-discount-fields input[type="text"] { width: 76px; }
+.dealer-discount-fields select { width: auto; }
 .dealer-items td:nth-child(2) input[type="text"] { min-width: 220px; }
 .dealer-delivery-fields { display: flex; gap: 12px; margin-top: 10px; }
 .dealer-delivery-fields[hidden] { display: none; }
