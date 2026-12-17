@@ -256,11 +256,11 @@
     </div>
     <div class="panel total-card">
       <span class="k">Оплачено</span>
-      <span class="v" style="color:var(--success);">{{ paid_total|money }} ₽</span>
+      <span class="v" style="color:var(--success);">{{ cabinet_money(paid_total) }} ₽</span>
     </div>
     <div class="panel total-card total-card-grand">
-      <span class="k">Осталось доплатить</span>
-      <span class="v">{{ cabinet_money(remaining_total) }} ₽</span>
+      <span class="k">{{ 'Переплата' if balance < 0 else 'Осталось доплатить' }}</span>
+      <span class="v">{{ cabinet_money(balance|abs) }} ₽</span>
     </div>
   </div>
 

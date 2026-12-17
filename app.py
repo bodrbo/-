@@ -16905,11 +16905,6 @@ def _render_client_dashboard(
 
     orders = []
     sales_channel_labels = sales_channel_repository.label_map(db)
-    paid_total = 0.0
-    remaining_total = 0.0
-    # A cancelled order stays in the list but is left out of the cabinet's
-    # statistics (count, sums, paid, still to pay).
-    counted_orders = [o for o in order_rows if o["status"] != "cancelled"]
     for o in order_rows:
         if is_admin_view:
             payments, paid_amount, remaining = _order_payment_totals(
@@ -17034,22 +17029,17 @@ def _render_client_dashboard(
             order["payments"] = payments
             order["internal_notes"] = _order_notes(db, o["id"])
         orders.append(order)
-        if o["status"] != "cancelled":
-            paid_total += paid_amount
-            remaining_total += remaining
 
-    grand_total = sum(o["total"] for o in counted_orders)
-    orders_count = len(counted_orders)
     dealer_orders = []
     if not is_tuning_partner and client_section != EXCURSION_SEGMENT:
         dealer_orders = _client_dealer_orders(db, client["id"], is_admin_view)
-        # Like the tuning ones, a cancelled dealer order is listed but not counted.
-        for dealer_order in dealer_orders:
-            if dealer_order["status"] != "cancelled":
-                orders_count += 1
-                grand_total += dealer_order["total"]
-                paid_total += dealer_order["paid_amount"]
-                remaining_total += dealer_order["remaining"]
+
+    # Cancelled orders stay in the lists. Calculate the cabinet balance from
+    # the combined sales and payments so overpayment on one order offsets debt on another.
+    counted_orders = [order for order in orders + dealer_orders if order["status"] != "cancelled"]
+    grand_total = round(math.fsum(order["total"] for order in counted_orders), 2)
+    paid_total = round(math.fsum(order["paid_amount"] for order in counted_orders), 2)
+    balance = round(grand_total - paid_total, 2)
     equipment = None
     if not is_tuning_partner and client_section != EXCURSION_SEGMENT:
         equipment = client_equipment_context(db, client["id"], is_admin_view)
@@ -17100,8 +17090,8 @@ def _render_client_dashboard(
         equipment=equipment,
         equipment_notice=session.pop("client_equipment_notice", None),
         equipment_error=session.pop("client_equipment_error", None),
-        orders_count=orders_count,
-        paid_total=paid_total, remaining_total=remaining_total,
+        orders_count=len(counted_orders),
+        paid_total=paid_total, balance=balance,
         primary_equipment=(
             _client_equipment_summary(equipment["active"])
             if equipment and equipment["active"]

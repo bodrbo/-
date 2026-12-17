@@ -1,3 +1,4 @@
+import re
 import unittest
 
 from support import application_module
@@ -32,6 +33,11 @@ class CabinetDealerOrdersTests(unittest.TestCase):
 
     def cleanup(self, db):
         for name in (self.NAME, self.OTHER):
+            tuning_ids = [row["id"] for row in db.execute(
+                "SELECT id FROM tuning_orders WHERE client_name = ?", (name,)
+            )]
+            if tuning_ids:
+                application_module._delete_tuning_order_records(db, tuning_ids)
             for row in db.execute("SELECT id FROM dealer_orders WHERE client_name = ?", (name,)).fetchall():
                 db.execute("DELETE FROM dealer_payments WHERE order_id = ?", (row["id"],))
                 db.execute("DELETE FROM dealer_order_items WHERE order_id = ?", (row["id"],))
@@ -83,7 +89,7 @@ class CabinetDealerOrdersTests(unittest.TestCase):
         self.assertNotIn("Открыть заказ в дилерском центре", html)
         self.assertNotIn("Платежи", html)
         self.assertNotIn("Заказов пока нет", html)
-        self.assertNotIn("Ваши заказы", html)
+        self.assertIn("Всего заказов: 1", html)
 
     def test_the_admin_sees_payments_and_the_link(self):
         order_id = self.add_order(self.client_id, self.NAME, "approved", 1000000, 300000)
@@ -101,6 +107,46 @@ class CabinetDealerOrdersTests(unittest.TestCase):
         self.assertIn("1\u00a0000\u00a0000", html)
         self.assertNotIn("1\u00a0500\u00a0000", html)
         self.assertIn("700\u00a0000", html)
+
+    def test_balance_is_the_difference_between_all_order_totals_and_payments(self):
+        self.add_order(self.client_id, self.NAME, "approved", 1000.20, 1300.30)
+        self.add_order(self.client_id, self.NAME, "cancelled", 700, 500)
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            tuning_order = db.execute(
+                "INSERT INTO tuning_orders (client_id, client_name, boat_model, order_date, "
+                "created_at, updated_at, total, subtotal, phone, sale_channel, status) "
+                "VALUES (?, ?, 'Salute', '2026-09-10', '2026-09-10 10:00', "
+                "'2026-09-10 10:00', 1000.70, 1000.70, '', 'direct', 'approved')",
+                (self.client_id, self.NAME),
+            ).lastrowid
+            db.execute(
+                "INSERT INTO tuning_payments (order_id, amount, paid_at, created_at) "
+                "VALUES (?, 200.20, '2026-09-11', '2026-09-11 10:00')", (tuning_order,),
+            )
+            db.commit()
+
+        self.login_admin()
+        for tuning_paid, paid, label, difference in (
+            (200.20, "1 500,50 ₽", "Осталось доплатить", "500,40 ₽"),
+            (700.60, "2 000,90 ₽", "Осталось доплатить", "0 ₽"),
+            (900.60, "2 200,90 ₽", "Переплата", "200 ₽"),
+        ):
+            with application_module.app.app_context():
+                db = application_module.get_db()
+                db.execute("UPDATE tuning_payments SET amount = ? WHERE order_id = ?", (tuning_paid, tuning_order))
+                db.commit()
+            for http, url in (
+                (application_module.app.test_client(), f"/client/{self.TOKEN}"),
+                (self.client, f"/admin/clients/{self.client_id}/cabinet"),
+            ):
+                with self.subTest(tuning_paid=tuning_paid, url=url):
+                    page = http.get(url).get_data(as_text=True)
+                    totals = dict(re.findall(r'<span class="k">([^<]+)</span>\s*<span class="v"[^>]*>([^<]*)</span>', page))
+                    self.assertIn("Всего заказов: 2", page)
+                    self.assertEqual(totals["Сумма по заказам"], "2 000,90 ₽")
+                    self.assertEqual(totals["Оплачено"], paid)
+                    self.assertEqual(totals[label], difference)
 
     def test_another_clients_order_is_not_shown(self):
         self.add_order(self.other_id, self.OTHER, "approved", 900000, 0, item="Чужая лодка-1")
