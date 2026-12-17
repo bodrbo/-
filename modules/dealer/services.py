@@ -2,11 +2,12 @@
 
 import datetime as dt
 import json
+from decimal import Decimal, ROUND_HALF_UP
 
 from . import options, repository, shipping
 from .constants import (
-    DEFAULT_GOODS_UNIT, DEFAULT_STATUS, DISCOUNT_TYPES, FINAL_STATUS, GOODS_KIND, GOODS_RELEASE_STATUSES,
-    GOODS_UNITS, ITEM_KINDS, ORDER_TYPE_EQUIPMENT, ORDER_TYPE_GOODS, PAYMENT_TYPES, SHIPPED_STATUS,
+    DEFAULT_GOODS_UNIT, DEFAULT_STATUS, DELIVERY_KIND, DISCOUNT_TYPES, FINAL_STATUS, GOODS_KIND, GOODS_RELEASE_STATUSES,
+    GOODS_UNITS, ITEM_KINDS, ORDER_ITEM_KINDS, ORDER_TYPE_EQUIPMENT, ORDER_TYPE_GOODS, PAYMENT_TYPES, SHIPPED_STATUS,
     STATUS_LABELS, STATUSES_BY_TYPE,
 )
 
@@ -50,25 +51,41 @@ def order_totals(items, discount_type, discount_value):
     return subtotal, round(max(total, 0), 2)
 
 
-def _parse_equipment_items(form, known_profiles, errors, known_options=None, existing_items=None):
-    """The boat and motor lines of the form; the problems go to `errors`."""
+def _parse_equipment_items(form, known_profiles, errors, known_options=None, existing_items=None,
+                           delivery_names=None):
+    """Equipment and delivery lines; delivery selling prices are calculated here."""
     kinds = form.getlist("item_kind[]")
     profile_ids = form.getlist("item_profile_id[]")
     names = form.getlist("item_name[]")
     serials = form.getlist("item_serial[]")
     quantities = form.getlist("item_quantity[]")
     prices = form.getlist("item_price[]")
+    costs = form.getlist("item_cost_price[]")
+    multipliers = form.getlist("item_multiplier[]")
+    city_ids = form.getlist("item_delivery_city_id[]")
     option_ids = form.getlist("item_option_ids[]")
     item_ids = form.getlist("item_id[]")
     items = []
     for index, raw_name in enumerate(names):
+        kind = kinds[index] if index < len(kinds) else ""
+        item_id = item_ids[index] if index < len(item_ids) else ""
+        existing = (existing_items or {}).get(int(item_id)) if item_id.isdigit() else None
+        city_id = None
         name = " ".join(raw_name.split())
-        if not name:
+        if kind == DELIVERY_KIND:
+            city_id = (city_ids[index] if index < len(city_ids) else "") or None
+            name = (delivery_names or {}).get(city_id)
+            # Only a pre-directory line of this order may retain its original text.
+            if not city_id and existing and existing["kind"] == DELIVERY_KIND and not existing.get("delivery_city_id"):
+                name = existing["name"]
+            if not name:
+                errors.append(f"Позиция №{index + 1}: выберите город доставки из списка.")
+                continue
+        elif not name:
             continue
         label = f"Позиция «{name}»"
-        kind = kinds[index] if index < len(kinds) else ""
-        if kind not in ITEM_KINDS:
-            errors.append(f"{label}: выберите — лодка или мотор.")
+        if kind not in ORDER_ITEM_KINDS:
+            errors.append(f"{label}: выберите — лодка, мотор или доставка.")
             continue
         profile_raw = profile_ids[index] if index < len(profile_ids) else ""
         profile_id = int(profile_raw) if profile_raw.isdigit() else None
@@ -78,16 +95,32 @@ def _parse_equipment_items(form, known_profiles, errors, known_options=None, exi
         if quantity is None or quantity < 1 or quantity != int(quantity) or quantity > 999:
             errors.append(f"{label}: количество — целое число от 1.")
             continue
-        price = _number(prices[index] if index < len(prices) else "")
+        cost, multiplier = 0, 1
+        if kind == DELIVERY_KIND:
+            profile_id = None
+            cost = _number(costs[index] if index < len(costs) else "")
+            multiplier = _number(multipliers[index] if index < len(multipliers) else "")
+            if cost is None or cost < 0:
+                errors.append(f"{label}: укажите себестоимость — число не меньше нуля.")
+                continue
+            if multiplier is None or multiplier < 0:
+                errors.append(f"{label}: укажите коэффициент — число не меньше нуля.")
+                continue
+            price = _number(str(cost * multiplier))
+            if price is not None:
+                price = float((Decimal(str(cost)) * Decimal(str(multiplier))).quantize(
+                    Decimal('0.01'), rounding=ROUND_HALF_UP))
+        else:
+            price = _number(prices[index] if index < len(prices) else "")
         if price is None or price < 0:
             errors.append(f"{label}: укажите цену — число, не меньше нуля.")
             continue
         serial = (serials[index] if index < len(serials) else "").strip()
+        if kind == DELIVERY_KIND:
+            serial = ""
         if len(name) > 200 or len(serial) > 120:
             errors.append(f"{label}: слишком длинное название или серийный номер.")
             continue
-        item_id = item_ids[index] if index < len(item_ids) else ""
-        existing = (existing_items or {}).get(int(item_id)) if item_id.isdigit() else None
         option_error, chosen = options.parse_selection(
             option_ids[index] if index < len(option_ids) else "[]",
             kind, profile_id, name, existing, known_options or {},
@@ -99,6 +132,7 @@ def _parse_equipment_items(form, known_profiles, errors, known_options=None, exi
             "kind": kind, "profile_id": profile_id, "product_id": None, "unit": DEFAULT_GOODS_UNIT,
             "name": name, "serial_number": serial, "quantity": int(quantity),
             "price": round(price + sum(o["price"] for o in chosen), 2),
+            "cost_price": cost, "multiplier": multiplier, "delivery_city_id": city_id,
             "options_json": json.dumps(chosen, ensure_ascii=False),
         })
     return items
@@ -151,7 +185,7 @@ def _parse_goods_items(form, known_products, errors):
 
 
 def parse_order_form(form, known_profiles, order_type=ORDER_TYPE_EQUIPMENT, known_products=None,
-                     known_options=None, existing_items=None):
+                     known_options=None, existing_items=None, delivery_names=None):
     """Reads the order form. known_profiles: {profile_id: equipment_type} of
     the catalog of boats and motors, known_products: {product_id: unit} of
     the warehouse catalog (goods orders). Returns (error, data); the lines
@@ -192,9 +226,9 @@ def parse_order_form(form, known_profiles, order_type=ORDER_TYPE_EQUIPMENT, know
         if not items and not errors:
             errors.append("Добавьте в заказ хотя бы один товар.")
     else:
-        items = _parse_equipment_items(form, known_profiles, errors, known_options, existing_items)
+        items = _parse_equipment_items(form, known_profiles, errors, known_options, existing_items, delivery_names)
         if not items and not errors:
-            errors.append("Добавьте в заказ хотя бы одну лодку или мотор.")
+            errors.append("Добавьте в заказ хотя бы одну лодку, мотор или доставку.")
 
     subtotal, total = order_totals(items, discount_type, discount_value)
     if discount_type == "amount" and discount_value > subtotal and not errors:
@@ -219,9 +253,11 @@ def insert_items(db, order_id, items):
     for position, item in enumerate(items):
         db.execute(
             "INSERT INTO dealer_order_items (order_id, kind, profile_id, product_id, unit, name, serial_number, "
-            "quantity, price, position, options_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "quantity, price, position, options_json, cost_price, multiplier, delivery_city_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (order_id, item["kind"], item["profile_id"], item["product_id"], item["unit"], item["name"],
-             item["serial_number"], item["quantity"], item["price"], position, item.get("options_json", "[]")),
+             item["serial_number"], item["quantity"], item["price"], position, item.get("options_json", "[]"),
+             item.get("cost_price", 0), item.get("multiplier", 1), item.get("delivery_city_id")),
         )
 
 

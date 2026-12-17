@@ -5,9 +5,9 @@ import os
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 
-from . import options, repository, services, shipping
+from . import cities, options, repository, services, shipping
 from .constants import (
-    GOODS_UNITS, ITEM_KINDS, ORDER_TYPE_EQUIPMENT, ORDER_TYPE_GOODS, PAYMENT_TYPES,
+    GOODS_UNITS, ITEM_KINDS, ORDER_ITEM_KINDS, ORDER_TYPE_EQUIPMENT, ORDER_TYPE_GOODS, PAYMENT_TYPES,
     STATUS_LABELS, STATUSES_BY_TYPE,
 )
 
@@ -168,12 +168,15 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
         if order is not None:
             payments = repository.list_payments_with_receipts(db, order["id"])
             paid = repository.paid_amount(db, order["id"])
-            if form_state:
-                saved_items = {str(i["id"]): i for i in repository.list_items(db, order["id"])}
-                for item in items:
-                    previous = saved_items.get(str(item.get("id", "")))
-                    if previous:
+            saved_items = repository.list_items(db, order["id"]) if form_state else items
+            saved_by_id = {str(i["id"]): i for i in saved_items}
+            for item in items:
+                previous = saved_by_id.get(str(item.get("id", "")))
+                if previous:
+                    if form_state:
                         item["options"] = previous["options"]
+                    if previous["kind"] == "delivery" and not previous["delivery_city_id"]:
+                        item["legacy_delivery_name"] = previous["name"]
         return render_template(
             "dealer/form.html", active_page="dealer",
             sub_page="goods" if order_type == ORDER_TYPE_GOODS else "orders",
@@ -190,7 +193,8 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
                  "brand": p["brand"] or "", "price": p["price"]}
                 for p in positions
             ],
-            item_kinds=ITEM_KINDS, client_choices=client_choices(db),
+            item_kinds=ORDER_ITEM_KINDS, client_choices=client_choices(db),
+            delivery_cities=cities.choices(db) if order_type == ORDER_TYPE_EQUIPMENT else [],
             boat_options=options.catalog(db) if order_type == ORDER_TYPE_EQUIPMENT else [],
             statuses=STATUSES_BY_TYPE[order_type], status_label=STATUS_LABELS.get(order["status"]) if order else None,
             payments=payments, paid=paid,
@@ -204,7 +208,7 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
             ] if order is not None and tuning_order_url else [],
             can_make_tuning_order=order is not None and order_type == ORDER_TYPE_EQUIPMENT
             and bool(create_tuning_order) and any(
-                item["kind"] in ITEM_KINDS for item in repository.list_items(db, order["id"])
+                item["kind"] in ITEM_KINDS for item in saved_items
             ),
             notice=session.pop("dealer_notice", None),
         )
@@ -221,6 +225,8 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
                 "product_id": at("item_product_id[]"), "unit": at("item_unit[]", "piece"),
                 "serial_number": at("item_serial[]"), "quantity": at("item_quantity[]", "1"),
                 "price": at("item_price[]"),
+                "cost_price": at("item_cost_price[]"), "multiplier": at("item_multiplier[]", "1"),
+                "delivery_city_id": at("item_delivery_city_id[]"),
                 "id": at("item_id[]"), "option_ids_raw": at("item_option_ids[]", "[]"),
             })
         return {key: form.get(key, "") for key in (
@@ -233,6 +239,7 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
         error, data = services.parse_order_form(
             request.form, known, order_type, goods_units(db) if order_type == ORDER_TYPE_GOODS else None,
             known_options={o["id"]: o for o in options.catalog(db)},
+            delivery_names=cities.selected_names(db, request.form.getlist("item_delivery_city_id[]")),
             existing_items={i["id"]: i for i in repository.list_items(db, order_id)} if order_id else {},
         )
         if error:

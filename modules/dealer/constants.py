@@ -40,6 +40,8 @@ FINAL_STATUS = {"equipment": "handed_over", "goods": "completed"}
 # What a catalog position is. The keys are the equipment_type values of
 # tuning_boat_profiles, the labels what the seller sees.
 ITEM_KINDS = {"boat": "Лодка", "motor": "Мотор"}
+DELIVERY_KIND = "delivery"
+ORDER_ITEM_KINDS = {**ITEM_KINDS, DELIVERY_KIND: "Доставка"}
 
 # Two kinds of orders live in the same tables: boats and motors from the
 # catalog, and "Морские товары" — goods of the warehouse catalog.
@@ -49,7 +51,7 @@ ORDER_TYPES = (ORDER_TYPE_EQUIPMENT, ORDER_TYPE_GOODS)
 
 # The kind of a goods line, and the labels of every kind of a line.
 GOODS_KIND = "goods"
-ITEM_KIND_LABELS = {**ITEM_KINDS, GOODS_KIND: "Товар"}
+ITEM_KIND_LABELS = {**ORDER_ITEM_KINDS, GOODS_KIND: "Товар"}
 
 # Units of the warehouse catalog (supply_products.cost_unit).
 GOODS_UNITS = {"piece": "шт.", "sqm": "м²", "linear_m": "пог. м"}

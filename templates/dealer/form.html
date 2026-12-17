@@ -67,12 +67,13 @@
   {% include 'dealer/_goods_items.html' %}
   {% else %}
   <section class="panel">
-    <h2>Лодки и моторы</h2>
+    <h2>Позиции заказа</h2>
     <p class="hint">Выберите лодку или мотор из каталога — цена подставится из прайс-листа, её можно изменить для этого заказа.</p>
+    <p class="hint">Для доставки выберите город и регион. Цена продажи рассчитывается автоматически: себестоимость × коэффициент.</p>
     <p class="hint">Доп. опции выбираются под каждой лодкой. Цена лодки вводится без опций; в сумме строки опции уже учтены. <a href="{{ url_for('dealer.boat_options') }}" target="_blank" rel="noopener">Каталог доп. опций</a></p>
     <div class="table-scroll">
       <table class="records dealer-items" id="dealerItems">
-        <thead><tr><th>Тип</th><th>Позиция из каталога</th><th>Серийный номер</th><th>Кол-во</th><th>Цена, ₽</th><th>Сумма, ₽</th><th></th></tr></thead>
+        <thead><tr><th>Тип</th><th>Название позиции</th><th>Серийный номер</th><th>Кол-во</th><th>Цена продажи, ₽</th><th>Сумма, ₽</th><th></th></tr></thead>
         <tbody id="dealerItemRows"></tbody>
       </table>
     </div>
@@ -272,6 +273,17 @@
 {% include 'dealer/_goods_script.html' %}
 {% else %}
 {% include 'dealer/_option_modal.html' %}
+<dialog id="dealerCityDialog" class="dealer-option-dialog dealer-city-dialog" aria-labelledby="dealerCityTitle">
+  <button type="button" class="photo-modal-close" aria-label="Закрыть выбор города">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+  </button>
+  <h2 id="dealerCityTitle">Город доставки</h2>
+  <input type="search" aria-label="Город или регион" placeholder="Город или регион" autocomplete="off" autofocus>
+  <div class="dealer-city-results"></div>
+  <p class="hint" role="status"></p>
+</dialog>
+<script id="dealerCitiesData" type="application/json">{{ delivery_cities|tojson }}</script>
+<script src="{{ url_for('static', filename='dealer-cities.js') }}"></script>
 <script id="dealerCatalogData" type="application/json">{{ catalog|tojson }}</script>
 <script id="dealerItemsData" type="application/json">{{ items|tojson }}</script>
 <script id="dealerOptionsData" type="application/json">{{ boat_options|tojson }}</script>
@@ -295,7 +307,7 @@
     return isNaN(value) ? 0 : value;
   }
   function money(value) {
-    return Math.round(value).toLocaleString('ru-RU') + ' ₽';
+    return value.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' ₽';
   }
   function find(kind, name) {
     var wanted = String(name || '').trim().toLowerCase();
@@ -310,6 +322,13 @@
   function recalc() {
     var subtotal = 0;
     rows.querySelectorAll('tr[data-equipment-row]').forEach(function (row) {
+      if (row.querySelector('[name="item_kind[]"]').value === 'delivery') {
+        var cost = row.querySelector('[name="item_cost_price[]"]').value;
+        var multiplier = row.querySelector('[name="item_multiplier[]"]').value;
+        var sale = number(cost) * number(multiplier);
+        row.querySelector('[name="item_price[]"]').value = cost.trim() && multiplier.trim()
+          ? Math.round((sale + Number.EPSILON * Math.max(1, Math.abs(sale))) * 100) / 100 : '';
+      }
       var extras = row.selectedOptions.reduce(function (sum, option) { return sum + number(option.price); }, 0);
       var line = number(row.querySelector('[name="item_quantity[]"]').value) * (number(row.querySelector('[name="item_price[]"]').value) + extras);
       row.querySelector('.dealer-line-total').textContent = line ? money(line) : '—';
@@ -343,7 +362,13 @@
       '<td><input type="text" name="item_name[]" maxlength="200" list="dealerCatalog' + (item.kind === 'motor' ? 'Motor' : 'Boat') + '" value="' + esc(item.name) + '" placeholder="Начните вводить название" autocomplete="off">' +
         '<input type="hidden" name="item_profile_id[]" value="' + esc(item.profile_id) + '">' +
         '<input type="hidden" name="item_id[]" value="' + esc(item.id) + '">' +
-        '<input type="hidden" name="item_option_ids[]" value="' + esc(JSON.stringify(selectedIds)) + '"></td>' +
+        '<input type="hidden" name="item_option_ids[]" value="' + esc(JSON.stringify(selectedIds)) + '">' +
+        '<input type="hidden" name="item_delivery_city_id[]" value="' + esc(item.delivery_city_id) + '">' +
+        '<button type="button" class="btn-secondary dealer-city-pick" aria-haspopup="dialog" hidden></button>' +
+        '<div class="dealer-delivery-fields" hidden>' +
+          '<label>Себестоимость, ₽<input type="text" inputmode="decimal" name="item_cost_price[]" value="' + esc(item.cost_price == null ? '' : item.cost_price) + '"></label>' +
+          '<label>Коэффициент<input type="text" inputmode="decimal" name="item_multiplier[]" value="' + esc(item.multiplier == null ? 1 : item.multiplier) + '"></label>' +
+        '</div></td>' +
       '<td><input type="text" name="item_serial[]" maxlength="120" value="' + esc(item.serial_number) + '"></td>' +
       '<td><input type="text" inputmode="numeric" name="item_quantity[]" value="' + esc(item.quantity) + '" style="width:64px;"></td>' +
       '<td><input type="text" inputmode="decimal" name="item_price[]" value="' + esc(item.base_price != null ? item.base_price : (item.price === 0 || item.price ? Math.round(item.price * 100) / 100 : '')) + '" style="width:130px;"></td>' +
@@ -360,6 +385,36 @@
     var name = row.querySelector('[name="item_name[]"]');
     var profile = row.querySelector('[name="item_profile_id[]"]');
     var price = row.querySelector('[name="item_price[]"]');
+    var cityId = row.querySelector('[name="item_delivery_city_id[]"]');
+    var cityButton = row.querySelector('.dealer-city-pick');
+    function setCity(city) {
+      cityId.value = city ? city.id : '';
+      name.value = city ? city.name : '';
+      cityButton.textContent = name.value || 'Выбрать город';
+      recalc();
+    }
+    cityButton.addEventListener('click', function () {
+      window.dealerCities.open(setCity);
+    });
+    function updateKind() {
+      var delivery = kind.value === 'delivery';
+      row.querySelector('.dealer-delivery-fields').hidden = !delivery;
+      row.querySelector('[name="item_cost_price[]"]').required = delivery;
+      row.querySelector('[name="item_multiplier[]"]').required = delivery;
+      row.querySelector('[name="item_serial[]"]').hidden = delivery;
+      name.hidden = delivery;
+      cityButton.hidden = !delivery;
+      price.readOnly = delivery;
+      price.title = delivery ? 'Себестоимость × коэффициент' : '';
+      if (delivery) {
+        name.removeAttribute('list');
+        var savedCity = window.dealerCities.find(cityId.value);
+        name.value = savedCity ? savedCity.name : (item.legacy_delivery_name || '');
+        cityButton.textContent = name.value || 'Выбрать город';
+      } else {
+        name.setAttribute('list', 'dealerCatalog' + (kind.value === 'motor' ? 'Motor' : 'Boat'));
+      }
+    }
     function drawOptions() {
       optionRow.hidden = kind.value !== 'boat';
       var choices = optionRow.querySelector('[data-option-choices]');
@@ -400,8 +455,9 @@
       optionRow.querySelector('[data-option-count]').textContent = row.selectedOptions.length ? '(' + row.selectedOptions.length + ' выбрано)' : '';
     }
     kind.addEventListener('change', function () {
-      name.setAttribute('list', 'dealerCatalog' + (kind.value === 'motor' ? 'Motor' : 'Boat'));
-      name.value = ''; profile.value = ''; row.selectedOptions = []; drawOptions(); recalc();
+      cityId.value = ''; name.value = ''; profile.value = ''; row.selectedOptions = [];
+      price.value = ''; row.querySelector('[name="item_serial[]"]').value = '';
+      updateKind(); drawOptions(); recalc();
     });
     name.addEventListener('input', function () {
       var match = find(kind.value, name.value);
@@ -418,11 +474,22 @@
       if (!rows.children.length) { addRow(); }
       recalc();
     });
+    updateKind();
     drawOptions();
     recalc();
   }
 
   initial.forEach(addRow);
+  rows.closest('form').addEventListener('submit', function (event) {
+    var missing = Array.from(rows.querySelectorAll('tr[data-equipment-row]')).find(function (row) {
+      return row.querySelector('[name="item_kind[]"]').value === 'delivery' &&
+        !row.querySelector('[name="item_name[]"]').value;
+    });
+    if (missing) {
+      event.preventDefault();
+      missing.querySelector('.dealer-city-pick').click();
+    }
+  });
   if (!rows.children.length) { addRow(); }
   document.getElementById('dealerAddRow').addEventListener('click', function () { addRow(); });
   document.getElementById('discount_value').addEventListener('input', recalc);

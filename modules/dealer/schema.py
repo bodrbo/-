@@ -2,8 +2,11 @@
 
 import json
 
+from .cities import init_cities
+
 
 def init_schema(conn):
+    init_cities(conn)
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS dealer_orders (
@@ -66,6 +69,12 @@ def init_schema(conn):
         conn.execute("ALTER TABLE dealer_order_items ADD COLUMN unit TEXT NOT NULL DEFAULT 'piece'")
     if "options_json" not in item_cols:
         conn.execute("ALTER TABLE dealer_order_items ADD COLUMN options_json TEXT NOT NULL DEFAULT '[]'")
+    if "cost_price" not in item_cols:
+        conn.execute("ALTER TABLE dealer_order_items ADD COLUMN cost_price REAL NOT NULL DEFAULT 0")
+    if "multiplier" not in item_cols:
+        conn.execute("ALTER TABLE dealer_order_items ADD COLUMN multiplier REAL NOT NULL DEFAULT 1")
+    if "delivery_city_id" not in item_cols:
+        conn.execute("ALTER TABLE dealer_order_items ADD COLUMN delivery_city_id TEXT REFERENCES dealer_delivery_cities(kladr_id)")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS dealer_boat_options (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

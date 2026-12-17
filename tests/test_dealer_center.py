@@ -166,12 +166,12 @@ class DealerCenterTests(unittest.TestCase):
     def test_bad_input_saves_nothing_and_keeps_what_was_typed(self):
         cases = [
             (dict(client_name=" "), "Укажите клиента"),
-            (dict(items=[]), "хотя бы одну лодку или мотор"),
+            (dict(items=[]), "хотя бы одну лодку, мотор или доставку"),
             (dict(items=[("boat", "", "Лодка", "", "0", "100")]), "количество"),
             (dict(items=[("boat", "", "Лодка", "", "1.5", "100")]), "количество"),
             (dict(items=[("boat", "", "Лодка", "", "1", "")]), "укажите цену"),
             (dict(items=[("boat", "", "Лодка", "", "1", "-5")]), "укажите цену"),
-            (dict(items=[("yacht", "", "Лодка", "", "1", "5")]), "лодка или мотор"),
+            (dict(items=[("yacht", "", "Лодка", "", "1", "5")]), "лодка, мотор или доставка"),
             (dict(discount_value="150"), "от 0 до 100"),
             (dict(discount_value="abc"), "числом"),
             (dict(discount_type="amount", discount_value="99999999"), "больше суммы заказа"),

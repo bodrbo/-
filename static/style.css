@@ -4118,6 +4118,10 @@ tr.dealer-cancelled td { opacity: 0.55; }
 .dealer-k { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
 .dealer-items input[type="text"], .dealer-items select { min-width: 0; }
 .dealer-items td:nth-child(2) input[type="text"] { min-width: 220px; }
+.dealer-delivery-fields { display: flex; gap: 12px; margin-top: 10px; }
+.dealer-delivery-fields[hidden] { display: none; }
+.dealer-delivery-fields label { flex: 1; min-width: 0; font-size: 11px; color: var(--muted); }
+.dealer-items td:nth-child(2) .dealer-delivery-fields input { min-width: 90px; width: 100%; margin-top: 4px; }
 .dealer-add-row { margin-top: 10px; }
 .dealer-goods-items td:first-child { min-width: 300px; }
 .dealer-goods-items td:first-child input[type="text"] { width: 100%; min-width: 260px; }
@@ -4135,6 +4139,14 @@ tr.dealer-cancelled td { opacity: 0.55; }
 .dealer-option-dialog::backdrop { background: rgba(0, 20, 32, .65); }
 .dealer-option-dialog h2 { margin: 0 44px 20px 0; font-size: 20px; }
 .dealer-option-dialog .photo-modal-close { top: 10px; right: 10px; }
+.dealer-items .dealer-city-pick { width: 100%; min-width: 220px; max-width: 360px; white-space: normal; text-align: left; }
+.dealer-items .dealer-city-pick[hidden], .dealer-items input[hidden] { display: none; }
+.dealer-city-dialog { width: min(460px, calc(100vw - 32px)); }
+.dealer-city-dialog input { box-sizing: border-box; width: 100%; }
+.dealer-city-results { margin-top: 12px; max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain; }
+.dealer-city-results button { display: block; width: 100%; padding: 10px 12px; text-align: left; font: inherit; font-weight: 600; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--hairline); cursor: pointer; }
+.dealer-city-results button:hover, .dealer-city-results button:focus-visible { background: var(--wash, #edf5f5); outline-offset: -2px; }
+.dealer-city-results span { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
 .dealer-option-archived { opacity: .65; }
 .dealer-option-list { display: grid; gap: 10px; padding: 12px 0; }
 .dealer-compatible-field { border: 1px solid var(--hairline); border-radius: 8px; padding: 12px; min-width: 0; }

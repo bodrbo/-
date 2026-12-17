@@ -72,10 +72,13 @@ def get_order(db, order_id):
     return db.execute("SELECT * FROM dealer_orders WHERE id = ?", (order_id,)).fetchone()
 
 
-def list_items(db, order_id):
+def list_items(db, order_id, include_cost=True):
     from .options import item_view
+    columns = "id, order_id, kind, profile_id, product_id, unit, name, serial_number, quantity, price, position, options_json"
+    if include_cost:
+        columns += ", cost_price, multiplier, delivery_city_id"
     return [item_view(row) for row in db.execute(
-        "SELECT * FROM dealer_order_items WHERE order_id = ? ORDER BY position, id", (order_id,)
+        f"SELECT {columns} FROM dealer_order_items WHERE order_id = ? ORDER BY position, id", (order_id,)
     ).fetchall()]
 
 
