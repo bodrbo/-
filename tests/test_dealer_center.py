@@ -286,6 +286,58 @@ class DealerCenterTests(unittest.TestCase):
 
     # ---- the list
 
+    def test_orders_use_current_contact_and_a_stale_form_cannot_restore_old_details(self):
+        self.assertEqual(self.create().status_code, 302)
+        order = self.order()
+        client_id = order["client_id"]
+        self.assertEqual(self.client.post("/dealer/goods/new", data=self.form(client_id=client_id)).status_code, 302)
+        goods = self.order()
+
+        def restore():
+            with application_module.app.app_context():
+                db = application_module.get_db()
+                db.execute("UPDATE clients SET client_name=?, phone=? WHERE id=?", (CLIENT, order["phone"], client_id))
+                db.execute("UPDATE dealer_orders SET client_name=? WHERE client_id=?", (CLIENT, client_id))
+                db.commit()
+
+        self.addCleanup(restore)
+        new_name = "Обновлённое имя покупателя Тест"
+        new_phone = "+79990009876"
+        contact_url = f"/admin/clients/{client_id}/partner-profile"
+        changed = self.client.post(contact_url, data={
+            "section": "tuning", "client_name": new_name, "phone": new_phone,
+        })
+        self.assertEqual(changed.status_code, 302)
+        for list_url, order_id in (("/dealer/orders", order["id"]), ("/dealer/goods", goods["id"])):
+            for query in ("", new_name, new_phone):
+                page = self.client.get(list_url, query_string={"q": query}).get_data(as_text=True)
+                self.assertIn(f'href="/admin/clients/{client_id}/cabinet">{new_name}</a>', page)
+                self.assertIn(new_phone, page)
+                self.assertIn(f"№{order_id}", page)
+            old_search = self.client.get(list_url, query_string={"q": order["phone"]}).get_data(as_text=True)
+            self.assertNotIn(f'href="/dealer/orders/{order_id}"', old_search)
+
+        url = f"/dealer/orders/{order['id']}"
+        page = self.client.get(url).get_data(as_text=True)
+        self.assertIn(f'name="client_name" data-combo-value value="{new_name}"', page)
+        self.assertIn(f'data-tuning-client-phone autocomplete="off" value="{new_phone}"', page)
+        self.assertEqual(self.client.post(url, data=self.form(client_id=client_id)).status_code, 302)
+        with application_module.app.app_context():
+            contact = application_module.get_db().execute(
+                "SELECT client_name, phone FROM clients WHERE id=?", (client_id,),
+            ).fetchone()
+            self.assertEqual(tuple(contact), (new_name, new_phone))
+        self.assertEqual(self.client.post(contact_url, data={"section": "tuning", "phone": ""}).status_code, 302)
+        page = self.client.get("/dealer/orders").get_data(as_text=True)
+        self.assertIn(f'href="/admin/clients/{client_id}/cabinet">{new_name}</a>', page)
+        self.assertNotIn('class="muted dealer-phone"', page)
+
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            db.execute("UPDATE dealer_orders SET client_id=NULL WHERE id=?", (goods["id"],))
+            db.commit()
+        self.assertIn(CLIENT, self.client.get("/dealer/goods").get_data(as_text=True))
+
     def test_the_list_filters_and_leaves_cancelled_orders_out_of_the_totals(self):
         self.create()                                                      # 1 500 000
         self.create(items=[("motor", self.motor_id, MOTOR, "", "1", "300000")])

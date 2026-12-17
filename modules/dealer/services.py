@@ -289,8 +289,8 @@ def parse_order_form(form, known_profiles, order_type=ORDER_TYPE_EQUIPMENT, know
     elif len(client_name) > 160:
         errors.append("Имя клиента — не более 160 символов.")
     phone = form.get("phone", "").strip()
-    if len(phone) > 40:
-        errors.append("Телефон — не более 40 символов.")
+    if len(phone) > 50:
+        errors.append("Телефон — не более 50 символов.")
     client_id = form.get("client_id", type=int)
 
     order_date = _date(form.get("order_date")) or None

@@ -90,6 +90,41 @@ def list_tuning_orders(db, order_id):
     ).fetchall()
 
 
+_ORDER_CONTACT = (
+    "COALESCE(NULLIF(c.client_name, ''), o.client_name) AS current_client_name, "
+    "CASE WHEN c.id IS NULL THEN o.phone ELSE COALESCE(c.phone, '') END AS current_phone"
+)
+_ORDERS_WITH_CONTACT = "FROM dealer_orders o LEFT JOIN clients c ON c.id = o.client_id "
+
+
+def _order_view(row):
+    order = dict(row)
+    order["client_name"] = order.pop("current_client_name")
+    order["phone"] = order.pop("current_phone")
+    return order
+
+
+def list_orders(db, order_type, status=""):
+    rows = db.execute(
+        f"SELECT o.*, {_ORDER_CONTACT}, "
+        "COALESCE((SELECT SUM(amount) FROM dealer_payments WHERE order_id = o.id), 0) AS paid, "
+        "COALESCE((SELECT GROUP_CONCAT(name || CASE WHEN quantity > 1 THEN ' ×' || quantity ELSE '' END, '; ') "
+        "FROM dealer_order_items WHERE order_id = o.id), '') AS items_text "
+        + _ORDERS_WITH_CONTACT
+        + "WHERE o.order_type = ? " + ("AND o.status = ? " if status else "")
+        + "ORDER BY o.order_date DESC, o.id DESC",
+        (order_type, status) if status else (order_type,),
+    )
+    return [_order_view(row) for row in rows]
+
+
+def get_order_with_contact(db, order_id):
+    row = db.execute(
+        f"SELECT o.*, {_ORDER_CONTACT} " + _ORDERS_WITH_CONTACT + "WHERE o.id = ?", (order_id,),
+    ).fetchone()
+    return _order_view(row) if row is not None else None
+
+
 def get_order(db, order_id):
     return db.execute("SELECT * FROM dealer_orders WHERE id = ?", (order_id,)).fetchone()
 

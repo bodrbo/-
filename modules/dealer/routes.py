@@ -126,18 +126,9 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
         status = request.args.get("status", "").strip()
         if status not in {item["value"] for item in STATUSES_BY_TYPE[order_type]}:
             status = ""
-        rows = db.execute(
-            "SELECT o.*, COALESCE((SELECT SUM(amount) FROM dealer_payments WHERE order_id = o.id), 0) AS paid, "
-            "COALESCE((SELECT GROUP_CONCAT(name || CASE WHEN quantity > 1 THEN ' ×' || quantity ELSE '' END, '; ') "
-            " FROM dealer_order_items WHERE order_id = o.id), '') AS items_text "
-            "FROM dealer_orders o WHERE o.order_type = ? " + ("AND o.status = ? " if status else "")
-            + "ORDER BY o.order_date DESC, o.id DESC",
-            (order_type, status) if status else (order_type,),
-        ).fetchall()
         words = query.casefold().split()
         shown = []
-        for row in rows:
-            order = dict(row)
+        for order in repository.list_orders(db, order_type, status):
             if words:
                 haystack = " ".join(
                     str(order.get(field) or "") for field in ("id", "client_name", "phone", "items_text")
@@ -261,6 +252,10 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
         if error:
             return error, None
         client_id = resolve_client(db, data["client_id"], data["client_name"], data["phone"])
+        contact = db.execute("SELECT client_name, phone FROM clients WHERE id = ?", (client_id,)).fetchone()
+        if contact is not None:
+            data["client_name"] = contact["client_name"] or data["client_name"]
+            data["phone"] = contact["phone"] or ""
         try:
             return None, services.save_order(
                 db, order_id, data, client_id, actor=session.get("admin_name"), after_writeoff=low_stock_check
@@ -293,7 +288,7 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
     @access_required
     def order(order_id):
         db = get_db()
-        row = repository.get_order(db, order_id)
+        row = repository.get_order_with_contact(db, order_id)
         if row is None:
             return redirect(url_for("dealer.orders"))
         if request.method == "POST":
@@ -460,7 +455,7 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
     @access_required
     def make_tuning_order(order_id):
         db = get_db()
-        row = repository.get_order(db, order_id)
+        row = repository.get_order_with_contact(db, order_id)
         if row is None or create_tuning_order is None or row["order_type"] != ORDER_TYPE_EQUIPMENT:
             return redirect(url_for("dealer.orders"))
         tuning_order_id = create_tuning_order(

@@ -6508,7 +6508,7 @@ app.register_blueprint(
         ),
         client_choices=_tuning_client_choices,
         resolve_client=lambda db, client_id, client_name, phone: _get_or_create_client(
-            db, phone, client_name, "", client_id=client_id
+            db, phone, client_name, "", client_id=client_id, update_contact=False
         ),
         low_stock_check=lambda db, product_id: _maybe_create_low_stock_request(db, product_id),
         receipts=SimpleNamespace(
@@ -7344,7 +7344,7 @@ def _boat_motor_form_values(form):
 
 
 def _get_or_create_client(
-    db, phone, client_name, boat_model, client_id=None, preferred_contact_method=None
+    db, phone, client_name, boat_model, client_id=None, preferred_contact_method=None, *, update_contact=True
 ):
     """Resolve a selected client, then an unambiguous phone, or create one.
 
@@ -7353,7 +7353,9 @@ def _get_or_create_client(
     — left alone (None) for callers that don't have that field on their form
     (site/Tilda leads); when the tuning order form does have it, it's written
     unconditionally, same as schedule does for a participant — an empty
-    selection there means "не указан", not "leave whatever was there"."""
+    selection there means "не указан", not "leave whatever was there".
+    update_contact=False links an existing contact without changing its card.
+    """
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     row = None
     if client_id is not None:
@@ -7373,7 +7375,7 @@ def _get_or_create_client(
             if len(named) == 1:
                 row = named[0]
     if row:
-        if preferred_contact_method is None:
+        if update_contact and preferred_contact_method is None:
             db.execute(
                 "UPDATE clients SET client_name = ?, boat_model = ?, phone = ? WHERE id = ?",
                 (
@@ -7381,7 +7383,7 @@ def _get_or_create_client(
                     phone or row["phone"], row["id"],
                 ),
             )
-        else:
+        elif update_contact:
             db.execute(
                 "UPDATE clients SET client_name = ?, boat_model = ?, phone = ?, "
                 "preferred_contact_method = ? WHERE id = ?",
