@@ -23719,8 +23719,12 @@ def supply_warehouse(warehouse_id):
         (warehouse_id,),
     ).fetchone()
     query = " ".join(request.args.get("q", "").split())[:120]
+    show_packages = request.args.get("show_packages") == "1"
     where_sql = "WHERE supply_stock.warehouse_id = ? AND supply_stock.quantity > 0"
     params = [warehouse_id]
+    if not show_packages:
+        where_sql += " AND CASEFOLD(supply_products.name) NOT LIKE ?"
+        params.append("%упаковка%")
     if query:
         pattern = "%{}%".format(query.casefold())
         where_sql += (
@@ -23756,7 +23760,7 @@ def supply_warehouse(warehouse_id):
         "supply_warehouse.html", active_page="supply", sub_page="warehouses",
         warehouse=warehouse, stock=stock,
         total_quantity=summary["total_quantity"], product_count=summary["product_count"],
-        search_query=query, page=page, total_pages=total_pages,
+        search_query=query, show_packages=show_packages, page=page, total_pages=total_pages,
         pagination_items=_client_pagination_items(page, total_pages),
         filtered_count=filtered_count,
         page_first=(offset + 1 if filtered_count else 0),
@@ -24421,6 +24425,10 @@ def supply_catalog():
     query = " ".join(request.args.get("q", "").split())[:120]
     where_parts = []
     params = []
+    show_packages = request.args.get("show_packages") == "1"
+    if not show_packages:
+        where_parts.append("CASEFOLD(sp.name) NOT LIKE ?")
+        params.append("%упаковка%")
     if allowed_category_ids is not None:
         category_ids = sorted(allowed_category_ids)
         where_parts.append(
@@ -24495,7 +24503,8 @@ def supply_catalog():
         thousand_sizes_notice=session.pop("thousand_sizes_notice", None),
         thousand_sizes_state=thousand_sizes_state,
         thousand_sizes_job=thousand_sizes_job,
-        catalog_query=query, catalog_page=page, catalog_total=total_products,
+        catalog_query=query, show_packages=show_packages,
+        catalog_page=page, catalog_total=total_products,
         catalog_total_pages=total_pages,
         catalog_pagination_items=_client_pagination_items(page, total_pages),
     )

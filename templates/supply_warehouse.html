@@ -87,8 +87,13 @@
       <input type="search" name="q" value="{{ search_query }}"
              placeholder="Поиск по названию, артикулу или адресу…"
              aria-label="Поиск по товарам на складе">
+      <label class="supply-packages-toggle">
+        <input type="checkbox" name="show_packages" value="1"{% if show_packages %} checked{% endif %}
+               onchange="this.form.submit()">
+        <span>Показывать упаковки</span>
+      </label>
       <button type="submit">Найти</button>
-      {% if search_query %}<a href="{{ url_for('supply_warehouse', warehouse_id=warehouse.id) }}">Сбросить</a>{% endif %}
+      {% if search_query or show_packages %}<a href="{{ url_for('supply_warehouse', warehouse_id=warehouse.id) }}">Сбросить</a>{% endif %}
     </form>
     {% endif %}
     {% if stock %}
@@ -132,15 +137,15 @@
       {% if total_pages > 1 %}
       <div class="tuning-clients-page-links">
         {% if page > 1 %}
-        <a href="{{ url_for('supply_warehouse', warehouse_id=warehouse.id, q=search_query or none, page=page - 1) }}" aria-label="Предыдущая страница">←</a>
+        <a href="{{ url_for('supply_warehouse', warehouse_id=warehouse.id, q=search_query or none, show_packages=1 if show_packages else none, page=page - 1) }}" aria-label="Предыдущая страница">←</a>
         {% else %}<span class="disabled" aria-hidden="true">←</span>{% endif %}
         {% for page_number in pagination_items %}
           {% if page_number is none %}<span class="ellipsis" aria-hidden="true">…</span>
           {% elif page_number == page %}<span class="current" aria-current="page">{{ page_number }}</span>
-          {% else %}<a href="{{ url_for('supply_warehouse', warehouse_id=warehouse.id, q=search_query or none, page=page_number) }}" aria-label="Страница {{ page_number }}">{{ page_number }}</a>{% endif %}
+          {% else %}<a href="{{ url_for('supply_warehouse', warehouse_id=warehouse.id, q=search_query or none, show_packages=1 if show_packages else none, page=page_number) }}" aria-label="Страница {{ page_number }}">{{ page_number }}</a>{% endif %}
         {% endfor %}
         {% if page < total_pages %}
-        <a href="{{ url_for('supply_warehouse', warehouse_id=warehouse.id, q=search_query or none, page=page + 1) }}" aria-label="Следующая страница">→</a>
+        <a href="{{ url_for('supply_warehouse', warehouse_id=warehouse.id, q=search_query or none, show_packages=1 if show_packages else none, page=page + 1) }}" aria-label="Следующая страница">→</a>
         {% else %}<span class="disabled" aria-hidden="true">→</span>{% endif %}
       </div>
       {% endif %}
@@ -148,8 +153,8 @@
     {% else %}
     <div class="empty-state">
       {% include '_empty_state_logo.html' %}
-      <div class="t">{{ 'По вашему запросу товары не найдены' if search_query else 'На складе пока пусто' }}</div>
-      <div class="s">{{ 'Измените запрос и повторите поиск.' if search_query else 'Оприходуйте товары через страницу товара в каталоге.' }}</div>
+      <div class="t">{{ 'По вашему запросу товары не найдены' if search_query else 'Нет товаров для выбранных фильтров' if product_count else 'На складе пока пусто' }}</div>
+      <div class="s">{{ 'Измените запрос и повторите поиск.' if search_query else 'Включите «Показывать упаковки», чтобы увидеть остальные товары.' if product_count else 'Оприходуйте товары через страницу товара в каталоге.' }}</div>
     </div>
     {% endif %}
   </section>

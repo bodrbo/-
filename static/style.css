@@ -8975,6 +8975,7 @@ table.records tr.row-expense td.amount { color: var(--danger); }
 
 .table-search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .table-search input[type="search"] { width: 100%; max-width: 360px; }
+.table-search .supply-packages-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .table-search a { color: var(--ink-soft); font-size: 12px; font-weight: 700; text-decoration: none; }
 .table-search a:hover { color: var(--brass-strong); }
 

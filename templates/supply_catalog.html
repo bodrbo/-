@@ -207,7 +207,7 @@
         {% for category in categories %}
         <div class="supply-category-row" style="--category-depth: {{ category.depth }};">
           <span>
-            <strong><a href="{{ url_for('supply_catalog', category_id=category.id) }}">{{ category.name }}</a></strong>
+            <strong><a href="{{ url_for('supply_catalog', category_id=category.id, show_packages=1 if show_packages else none) }}">{{ category.name }}</a></strong>
             <small>
               {{ category.product_count }} товар{{ '' if category.product_count % 10 == 1 and category.product_count % 100 != 11 else 'а' if category.product_count % 10 in [2, 3, 4] and category.product_count % 100 not in [12, 13, 14] else 'ов' }}
               {% if category.child_count %} · {{ category.child_count }} подкатегори{{ 'я' if category.child_count % 10 == 1 and category.child_count % 100 != 11 else 'и' if category.child_count % 10 in [2, 3, 4] and category.child_count % 100 not in [12, 13, 14] else 'й' }}{% endif %}
@@ -303,15 +303,20 @@
         <strong>{{ selected_category.path }}</strong>
         <small>Показаны товары этой категории и всех её подкатегорий.</small>
       </div>
-      <a href="{{ url_for('supply_catalog') }}#supply-products">Показать весь каталог</a>
+      <a href="{{ url_for('supply_catalog', show_packages=1 if show_packages else none) }}#supply-products">Показать весь каталог</a>
     </div>
     {% endif %}
     <form class="table-search" method="get" action="{{ url_for('supply_catalog') }}">
       {% if selected_category %}<input type="hidden" name="category_id" value="{{ selected_category.id }}">{% endif %}
       <input type="search" name="q" value="{{ catalog_query }}"
              placeholder="Поиск по названию, артикулу или поставщику…" aria-label="Поиск по товарам">
+      <label class="supply-packages-toggle">
+        <input type="checkbox" name="show_packages" value="1"{% if show_packages %} checked{% endif %}
+               onchange="this.form.submit()">
+        <span>Показывать упаковки</span>
+      </label>
       <button type="submit">Найти</button>
-      {% if catalog_query %}<a href="{{ url_for('supply_catalog', category_id=selected_category.id if selected_category else none) }}#supply-products">Сбросить</a>{% endif %}
+      {% if catalog_query or show_packages %}<a href="{{ url_for('supply_catalog', category_id=selected_category.id if selected_category else none) }}#supply-products">Сбросить</a>{% endif %}
     </form>
     {% if products %}
     <form action="{{ url_for('bulk_assign_supply_category') }}" method="post" id="supply-bulk-form">
@@ -363,7 +368,7 @@
                 {% if p.category_breadcrumb %}
                 <nav class="supply-category-breadcrumb supply-category-breadcrumb-compact" aria-label="Категория товара">
                   {% for category in p.category_breadcrumb %}
-                  <a href="{{ url_for('supply_catalog', category_id=category.id) }}" onclick="event.stopPropagation()">{{ category.name }}</a>{% if not loop.last %}<span aria-hidden="true">/</span>{% endif %}
+                  <a href="{{ url_for('supply_catalog', category_id=category.id, show_packages=1 if show_packages else none) }}" onclick="event.stopPropagation()">{{ category.name }}</a>{% if not loop.last %}<span aria-hidden="true">/</span>{% endif %}
                   {% endfor %}
                 </nav>
                 {% else %}
@@ -395,21 +400,21 @@
       </span>
       {% if catalog_total_pages > 1 %}
       <div class="tuning-clients-page-links">
-        {% if catalog_page > 1 %}<a href="{{ url_for('supply_catalog', category_id=selected_category.id if selected_category else none, q=catalog_query or none, page=catalog_page - 1) }}#supply-products">←</a>{% else %}<span class="disabled">←</span>{% endif %}
+        {% if catalog_page > 1 %}<a href="{{ url_for('supply_catalog', category_id=selected_category.id if selected_category else none, q=catalog_query or none, show_packages=1 if show_packages else none, page=catalog_page - 1) }}#supply-products">←</a>{% else %}<span class="disabled">←</span>{% endif %}
         {% for page_number in catalog_pagination_items %}
           {% if page_number is none %}<span class="ellipsis">…</span>
           {% elif page_number == catalog_page %}<span class="current" aria-current="page">{{ page_number }}</span>
-          {% else %}<a href="{{ url_for('supply_catalog', category_id=selected_category.id if selected_category else none, q=catalog_query or none, page=page_number) }}#supply-products">{{ page_number }}</a>{% endif %}
+          {% else %}<a href="{{ url_for('supply_catalog', category_id=selected_category.id if selected_category else none, q=catalog_query or none, show_packages=1 if show_packages else none, page=page_number) }}#supply-products">{{ page_number }}</a>{% endif %}
         {% endfor %}
-        {% if catalog_page < catalog_total_pages %}<a href="{{ url_for('supply_catalog', category_id=selected_category.id if selected_category else none, q=catalog_query or none, page=catalog_page + 1) }}#supply-products">→</a>{% else %}<span class="disabled">→</span>{% endif %}
+        {% if catalog_page < catalog_total_pages %}<a href="{{ url_for('supply_catalog', category_id=selected_category.id if selected_category else none, q=catalog_query or none, show_packages=1 if show_packages else none, page=catalog_page + 1) }}#supply-products">→</a>{% else %}<span class="disabled">→</span>{% endif %}
       </div>
       {% endif %}
     </nav>
     {% else %}
     <div class="empty-state">
       {% include '_empty_state_logo.html' %}
-      <div class="t">{{ 'По вашему запросу товары не найдены' if catalog_query else 'В этой категории пока нет товаров' if selected_category else 'В каталоге пока нет товаров' }}</div>
-      <div class="s">{{ 'Измените запрос и повторите поиск.' if catalog_query else 'Назначьте категорию товарам или выберите другой раздел.' if selected_category else 'Добавьте первый товар через форму выше.' }}</div>
+      <div class="t">{{ 'По вашему запросу товары не найдены' if catalog_query else 'Нет товаров для выбранных фильтров' }}</div>
+      <div class="s">{{ 'Измените запрос и повторите поиск.' if catalog_query else 'Измените категорию или включите «Показывать упаковки».' if not show_packages else 'Измените категорию или добавьте товары через форму выше.' }}</div>
     </div>
     {% endif %}
   </section>
