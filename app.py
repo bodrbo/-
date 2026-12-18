@@ -24429,6 +24429,38 @@ def supply_catalog():
     if not show_packages:
         where_parts.append("CASEFOLD(sp.name) NOT LIKE ?")
         params.append("%упаковка%")
+    price_min = request.args.get("price_min", "").strip()[:40]
+    price_max = request.args.get("price_max", "").strip()[:40]
+    price_bounds = []
+    price_errors = []
+    for raw_price, label in ((price_min, "Цена от"), (price_max, "Цена до")):
+        value = None
+        if raw_price:
+            try:
+                value = float("".join(raw_price.split()).replace(",", "."))
+                if not math.isfinite(value) or value < 0:
+                    raise ValueError
+            except ValueError:
+                price_errors.append("{}: укажите неотрицательное число.".format(label))
+                value = None
+        price_bounds.append(value)
+    if all(value is not None for value in price_bounds) and price_bounds[0] > price_bounds[1]:
+        price_errors.append("Цена от не должна превышать цену до.")
+    if price_errors:
+        where_parts.append("0")
+    else:
+        for value, comparison in zip(price_bounds, (">=", "<=")):
+            if value is not None:
+                where_parts.append("sp.sale_price {} ?".format(comparison))
+                params.append(value)
+    sort_orders = {
+        "price_asc": "sp.sale_price ASC, sp.id DESC",
+        "price_desc": "sp.sale_price DESC, sp.id DESC",
+    }
+    price_sort = request.args.get("sort", "")
+    if price_sort not in sort_orders:
+        price_sort = ""
+    order_sql = sort_orders.get(price_sort, "sp.created_at DESC, sp.id DESC")
     if allowed_category_ids is not None:
         category_ids = sorted(allowed_category_ids)
         where_parts.append(
@@ -24459,7 +24491,7 @@ def supply_catalog():
         "WHERE link.product_id = sp.id AND link.source = ?) AS has_thousand_sizes_markup, "
         "(SELECT COALESCE(SUM(quantity), 0) FROM supply_stock WHERE product_id = sp.id) AS total_quantity "
         "FROM supply_products sp LEFT JOIN supply_categories sc ON sc.id = sp.category_id" +
-        where_sql + " ORDER BY sp.created_at DESC, sp.id DESC LIMIT ? OFFSET ?",
+        where_sql + " ORDER BY " + order_sql + " LIMIT ? OFFSET ?",
         [THOUSAND_SIZES_SOURCE_KEY] + params + [per_page, (page - 1) * per_page],
     ).fetchall()
     products = []
@@ -24486,6 +24518,14 @@ def supply_catalog():
         "SELECT * FROM supply_external_sync_state WHERE source = ?",
         (THOUSAND_SIZES_SOURCE_KEY,),
     ).fetchone()
+    catalog_filter_args = {
+        "q": query or None,
+        "price_min": price_min or None,
+        "price_max": price_max or None,
+        "sort": price_sort or None,
+        "show_packages": 1 if show_packages else None,
+    }
+    catalog_active_filter_count = sum(bool(value) for value in catalog_filter_args.values()) + bool(selected_category)
     return render_template(
         "supply_catalog.html", active_page="supply", sub_page="catalog",
         products=products, categories=categories,
@@ -24504,6 +24544,10 @@ def supply_catalog():
         thousand_sizes_state=thousand_sizes_state,
         thousand_sizes_job=thousand_sizes_job,
         catalog_query=query, show_packages=show_packages,
+        price_min=price_min, price_max=price_max, price_sort=price_sort,
+        price_filter_error=" ".join(price_errors),
+        catalog_filter_args=catalog_filter_args,
+        catalog_active_filter_count=catalog_active_filter_count,
         catalog_page=page, catalog_total=total_products,
         catalog_total_pages=total_pages,
         catalog_pagination_items=_client_pagination_items(page, total_pages),

@@ -8976,6 +8976,16 @@ table.records tr.row-expense td.amount { color: var(--danger); }
 .table-search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .table-search input[type="search"] { width: 100%; max-width: 360px; }
 .table-search .supply-packages-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.supply-catalog-filter-form { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.supply-catalog-filter-form > label { min-width: 0; }
+.supply-catalog-filter-wide { grid-column: span 2; }
+.supply-catalog-filter-error { grid-column: 1 / -1; margin: 0; }
+.supply-catalog-packages { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.supply-catalog-filter-form .supply-catalog-packages > span { margin: 0; font-size: 13px; text-transform: none; letter-spacing: normal; }
+.supply-catalog-filter-form .supply-catalog-packages input { width: auto; min-height: 0; margin: 0; flex: none; }
+@media (max-width: 680px) {
+  .supply-catalog-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .table-search a { color: var(--ink-soft); font-size: 12px; font-weight: 700; text-decoration: none; }
 .table-search a:hover { color: var(--brass-strong); }
 
