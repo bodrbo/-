@@ -73,3 +73,25 @@ class TuningProductPickerTests(_Fixture, unittest.TestCase):
             db=appmod.get_db()
             db.execute('UPDATE supply_products SET photo_filename=? WHERE id=?',('uploaded.jpg',self.product_id));db.commit()
         self.assertTrue(product()['photo_url'].startswith('/static/supply_photos/uploaded.jpg'))
+
+    def test_price_range_sort_and_packages(self):
+        extra=[]
+        with appmod.app.app_context():
+            db=appmod.get_db()
+            for name,price in ((self.MARK+' дешёвый',100),(self.MARK+' дорогой',900),(self.MARK+' УПАКОВКА',300)):
+                extra.append(db.execute("INSERT INTO supply_products(name,cost_price,cost_unit,sale_price,created_at) VALUES (?,1,'piece',?,'2026-12-19')",(name,price)).lastrowid)
+            db.commit()
+        def search(**kwargs):return self.client.get('/tuning/catalog-picker',query_string=dict(q=self.MARK,**kwargs))
+        try:
+            self.assertEqual(len(search().json['products']),3)
+            self.assertEqual(len(search(show_packages='1').json['products']),4)
+            self.assertEqual([p['sale_price'] for p in search(sort='price_asc').json['products']],[100,500,900])
+            self.assertEqual([p['sale_price'] for p in search(sort='price_desc').json['products']],[900,500,100])
+            self.assertEqual([p['sale_price'] for p in search(price_min='500',price_max='9 00,00',sort='price_asc').json['products']],[500,900])
+            self.assertEqual([p['sale_price'] for p in search(price_max='100').json['products']],[100])
+            for bounds in ({'price_min':'-1'},{'price_max':'nan'},{'price_min':'inf'},{'price_min':'900','price_max':'100'},{'price_min':'не число'}):
+                result=search(**bounds);self.assertEqual(result.status_code,400);self.assertIn('error',result.json)
+            self.assertEqual(len(search(sort='invalid SQL').json['products']),3)
+        finally:
+            with appmod.app.app_context():
+                db=appmod.get_db();db.executemany('DELETE FROM supply_products WHERE id=?',[(i,) for i in extra]);db.commit()

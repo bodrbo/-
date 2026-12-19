@@ -18,7 +18,26 @@ def create_blueprint(get_db, staff_required, recompute, units):
     def catalog():
         db=get_db();q=request.args.get('q','').strip()[:120].casefold()
         category=request.args.get('category',type=int);warehouse=request.args.get('warehouse',type=int)
-        offset=max(0,request.args.get('offset',0,type=int));where=[];params=[]
+        offset=min(1000000,max(0,request.args.get('offset',0,type=int)));where=[];params=[]
+        if category and (not 0<category<9223372036854775807 or db.execute('SELECT 1 FROM supply_categories WHERE id=?',(category,)).fetchone() is None):category=None
+        if warehouse and not 0<warehouse<9223372036854775807:warehouse=None
+        if request.args.get('show_packages')!='1':
+            where.append("CASEFOLD(p.name) NOT LIKE ?");params.append('%упаковка%')
+        bounds=[]
+        for key,label in (('price_min','Цена от'),('price_max','Цена до')):
+            raw=request.args.get(key,'').strip()[:40]
+            value=None
+            if raw:
+                try:
+                    value=float(''.join(raw.split()).replace(',','.'))
+                    if not math.isfinite(value) or value<0:raise ValueError()
+                except ValueError:return jsonify(error=label+': укажите неотрицательное число.'),400
+            bounds.append(value)
+        if all(value is not None for value in bounds) and bounds[0]>bounds[1]:
+            return jsonify(error='Цена от не должна превышать цену до.'),400
+        for value,comparison in zip(bounds,('>=','<=')):
+            if value is not None:where.append('p.sale_price '+comparison+' ?');params.append(value)
+        order_sql={'price_asc':'p.sale_price ASC,p.id DESC','price_desc':'p.sale_price DESC,p.id DESC'}.get(request.args.get('sort'),'p.created_at DESC,p.id DESC')
         for word in q.split():
             where.append("CASEFOLD(p.name || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(p.supplier,'')) LIKE ? ESCAPE '\\'")
             params.append('%'+word.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%')
@@ -28,7 +47,7 @@ def create_blueprint(get_db, staff_required, recompute, units):
         stock_params=[warehouse] if warehouse else []
         if request.args.get('in_stock')=='1':where.append(stock+'>0');params+=stock_params
         clause=' WHERE '+' AND '.join(where) if where else ''
-        rows=db.execute('SELECT p.id,p.name,p.sku,p.supplier,p.sale_price,p.cost_unit,p.photo_filename,p.external_photo_url,'+stock+' AS stock FROM supply_products p'+clause+' ORDER BY p.name,p.id LIMIT 61 OFFSET ?',stock_params+params+[offset]).fetchall()
+        rows=db.execute('SELECT p.id,p.name,p.sku,p.supplier,p.sale_price,p.cost_unit,p.photo_filename,p.external_photo_url,'+stock+' AS stock FROM supply_products p'+clause+' ORDER BY '+order_sql+' LIMIT 61 OFFSET ?',stock_params+params+[offset]).fetchall()
         result=[dict(row) for row in rows[:60]]
         labels={unit['value']:unit['label'] for unit in units}
         for product in result:
@@ -36,7 +55,15 @@ def create_blueprint(get_db, staff_required, recompute, units):
             filename=product.pop('photo_filename')
             external_url=product.pop('external_photo_url')
             product['photo_url']=url_for('static',filename='supply_photos/'+filename) if filename else external_url or None
-        return jsonify(products=result,more=len(rows)>60,categories=[dict(r) for r in db.execute('SELECT id,name,parent_id FROM supply_categories ORDER BY name')],warehouses=[dict(r) for r in db.execute('SELECT id,name FROM supply_warehouses ORDER BY name')])
+        categories=[dict(r) for r in db.execute('SELECT id,name,parent_id FROM supply_categories ORDER BY name')]
+        lookup={category['id']:category for category in categories}
+        for category in categories:
+            parts=[category['name']];parent=category['parent_id'];visited={category['id']}
+            while parent in lookup and parent not in visited:
+                visited.add(parent);parts.insert(0,lookup[parent]['name']);parent=lookup[parent]['parent_id']
+            category['path']=' / '.join(parts)
+        categories.sort(key=lambda category:category['path'].casefold())
+        return jsonify(products=result,more=len(rows)>60,categories=categories,warehouses=[dict(r) for r in db.execute('SELECT id,name FROM supply_warehouses ORDER BY name')])
 
     @bp.route('/tuning/<int:order_id>/products/batch',methods=['POST'])
     @staff_required

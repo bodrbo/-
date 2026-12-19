@@ -6,6 +6,13 @@
     <label>Склад списания<select id="catalog-picker-warehouse"><option value="">Все склады · без списания</option></select></label>
     <label class="catalog-picker-stock"><input type="checkbox" id="catalog-picker-stock"> Только в наличии</label>
   </div>
+  <details class="catalog-picker-advanced"><summary>Цена, сортировка и упаковки</summary><div class="catalog-picker-filters">
+    <label>Цена продажи от, ₽<input type="text" inputmode="decimal" maxlength="40" id="catalog-picker-price-min" placeholder="От"></label>
+    <label>Цена продажи до, ₽<input type="text" inputmode="decimal" maxlength="40" id="catalog-picker-price-max" placeholder="До"></label>
+    <label>Сортировка<select id="catalog-picker-sort"><option value="">Сначала новые</option><option value="price_asc">Цена по возрастанию</option><option value="price_desc">Цена по убыванию</option></select></label>
+    <label class="catalog-picker-stock"><input type="checkbox" id="catalog-picker-packages"> Показывать упаковки</label>
+    <button type="button" class="btn-secondary" id="catalog-picker-reset">Сбросить фильтры</button>
+  </div></details>
   <p class="hint catalog-picker-hint">Выбор склада ограничит показанные остатки и назначит склад списания добавляемым товарам. Без склада товары добавятся без списания.</p>
   <p id="catalog-picker-error" class="alert" role="alert" hidden></p>
   <div class="catalog-picker-body">
