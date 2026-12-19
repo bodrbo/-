@@ -115,7 +115,7 @@
           <div class="tuning-calendar-corner"><span>Время</span></div>
           <div class="tuning-calendar-heads">
             {% for employee in day_crew %}
-            <div class="tuning-calendar-head" title="{{ employee.name }} · {{ employee.position_label }}">
+            <div class="tuning-calendar-head" data-employee-id="{{ employee.id }}" title="{{ employee.name }} · {{ employee.position_label }} · перетащите, чтобы поменять колонки местами">
               {% if employee.avatar_url %}
               <img src="{{ employee.avatar_url }}" alt="">
               {% else %}
@@ -1724,5 +1724,6 @@ document.querySelectorAll('.tuning-calendar-column').forEach(function (column) {
 });
 
 </script>
+<script src="{{ url_for('static', filename='tuning-column-order.js') }}" defer></script>
 </body>
 </html>

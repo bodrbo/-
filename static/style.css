@@ -13302,3 +13302,7 @@ button.partner-open-price-save svg {
 #quickTaskExtraRows .quick-extra-person-name select { grid-column: auto; }
 #quickTaskExtraRows .quick-task-row { grid-column: 1 / -1; }
 #quickTaskExtraRows .quick-task-field[hidden] { display: none; }
+
+.tuning-calendar-head[draggable=true] { cursor: grab; user-select: none; }
+.tuning-calendar-head.is-column-source { opacity: .45; cursor: grabbing; }
+.tuning-calendar-head.is-column-target { box-shadow: inset 0 0 0 3px var(--brass); background: #fff3da; }
