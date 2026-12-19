@@ -13294,3 +13294,11 @@ button.partner-open-price-save svg {
 }
 
 .photo-modal-with-details .work-photo-visibility[hidden], #work-photo-delete[hidden] { display:none !important; }
+
+/* Additional people repeat the primary person's name / start / hours / rate layout. */
+#quickTaskExtraRows { gap: 14px; margin-bottom: 12px; }
+#quickTaskExtraRows .quick-extra-person { grid-template-columns: minmax(0, 1fr) 38px; gap: 10px; align-items: end; padding-top: 12px; border-top: 1px solid var(--hairline); }
+#quickTaskExtraRows .quick-extra-person-name { grid-column: 1; }
+#quickTaskExtraRows .quick-extra-person-name select { grid-column: auto; }
+#quickTaskExtraRows .quick-task-row { grid-column: 1 / -1; }
+#quickTaskExtraRows .quick-task-field[hidden] { display: none; }

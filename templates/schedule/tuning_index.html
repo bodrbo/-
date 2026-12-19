@@ -520,10 +520,6 @@
           {% endfor %}
         </select>
       </label>
-        <div class="task-extra-people" data-extra-people data-extra-source="quickTaskEmployee">
-          <div class="task-extra-rows" id="quickTaskExtraRows"></div>
-          <button type="button" class="btn-add" onclick="addExtraPerson('quickTaskExtraRows', 'quickTaskEmployee')">Ещё сотрудник в этой задаче</button>
-        </div>
 
       <div class="quick-task-row">
         <label class="quick-task-field"><span>Начало</span>
@@ -537,6 +533,11 @@
         </label>
       </div>
       <p class="hint" id="quickTaskAdminNote" hidden>Администратор на окладе — ставка не нужна.</p>
+        <div class="task-extra-people" data-extra-people data-extra-source="quickTaskEmployee">
+          <div class="task-extra-rows" id="quickTaskExtraRows"></div>
+          <button type="button" class="btn-add" onclick="addExtraPerson('quickTaskExtraRows', 'quickTaskEmployee')">Ещё сотрудник в этой задаче</button>
+        </div>
+
       </div>
 
       <div class="quick-task-column">
@@ -1457,16 +1458,38 @@ function addExtraPerson(containerId, sourceSelectId, name, rate, hours) {
     var option = select.options[select.selectedIndex];
     var isAdmin = !!option && option.dataset.admin === '1';
     rateInput.hidden = isAdmin;  // an administrator is salaried — no rate
+    if (rateInput.closest('label')) rateInput.closest('label').hidden = isAdmin;
     if (isAdmin) rateInput.value = '';
   };
   select.addEventListener('change', syncRate);
   if (name) select.value = name;
   if (rate) rateInput.value = String(rate);
   if (hours) hoursInput.value = String(hours);
-  row.append(select, rateInput, hoursInput, remove);
+  if (containerId === 'quickTaskExtraRows') {
+    row.classList.add('quick-extra-person');
+    function field(label, input) {
+      var wrap = document.createElement('label'); wrap.className = 'quick-task-field';
+      var text = document.createElement('span'); text.textContent = label;
+      wrap.append(text, input); return wrap;
+    }
+    var person = field('Сотрудник', select); person.classList.add('quick-extra-person-name');
+    var timing = document.createElement('div'); timing.className = 'quick-task-row';
+    var start = document.createElement('input'); start.type = 'time'; start.readOnly = true;
+    start.className = 'quick-extra-start'; start.value = document.getElementById('quickTaskStart').value;
+    start.title = 'Общее начало задачи для всех сотрудников';
+    timing.append(field('Начало', start), field('Часы', hoursInput), field('Ставка, ₽/ч', rateInput));
+    row.append(person, remove, timing);
+  } else {
+    row.append(select, rateInput, hoursInput, remove);
+  }
   container.appendChild(row);
   syncRate();
 }
+
+document.getElementById('quickTaskStart').addEventListener('input', function () {
+  var value = this.value;
+  document.querySelectorAll('#quickTaskExtraRows .quick-extra-start').forEach(function (input) { input.value = value; });
+});
 
 function clearExtraPeople(containerId) {
   var container = document.getElementById(containerId);
