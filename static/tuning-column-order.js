@@ -4,8 +4,8 @@
   var heads = Array.from(document.querySelectorAll('.tuning-calendar-head[data-employee-id]'));
   if (!heads.length) return;
   var columns = Array.from(document.querySelectorAll('.tuning-calendar-column'));
-  var key = 'bodrbo-tuning-column-order', order = [], source = null;
-  try { var saved = JSON.parse(localStorage.getItem(key) || '[]'); if (Array.isArray(saved)) order = saved.map(String); } catch (error) {}
+  var settings = JSON.parse(document.getElementById('tuning-column-preferences').textContent);
+  var order = settings.order.map(String), source = null, saving = false;
   var present = heads.map(function (head) { return head.dataset.employeeId; });
   // Retain absent employees in the preference, so another day's roster keeps its order.
   present.forEach(function (id) { if (!order.includes(id)) order.push(id); });
@@ -20,6 +20,7 @@
   heads.forEach(function (head) {
     head.draggable = true;
     head.addEventListener('dragstart', function (event) {
+      if (saving || !settings.token) { event.preventDefault(); return; }
       source = head;
       head.classList.add('is-column-source');
       event.dataTransfer.effectAllowed = 'move';
@@ -36,9 +37,21 @@
       var sourceId = source.dataset.employeeId, targetId = head.dataset.employeeId;
       // Swap positions, keeping all other employees where they were.
       var from = order.indexOf(sourceId), to = order.indexOf(targetId);
+      var previous = order.slice();
       order[from] = targetId; order[to] = sourceId;
       apply();
-      try { localStorage.setItem(key, JSON.stringify(order)); } catch (error) {}
+      saving = true;
+      fetch('/api/me/tuning-column-order', {
+        method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({order: order.map(Number), token: settings.token})
+      }).then(function (response) {
+        return response.json().then(function (data) {
+          if (!response.ok || !data.ok) throw new Error(data.message || 'Не удалось сохранить порядок колонок.');
+        });
+      }).catch(function (error) {
+        order = previous; apply();
+        showTuningNotice(error.message || 'Не удалось сохранить порядок колонок.', false);
+      }).finally(function () { saving = false; });
       clear();
     });
     head.addEventListener('dragend', clear);

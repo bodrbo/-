@@ -347,7 +347,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-17-section-navigation-preferences-dealer-supply-contract"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-19-tuning-column-preferences"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -26371,6 +26371,9 @@ def _navigation_preference_owner():
 
 from modules.navigation_preferences import register as register_navigation_preferences
 register_navigation_preferences(app, get_db, _navigation_preference_owner)
+
+from modules.tuning_schedule.column_preferences import register as register_tuning_column_preferences
+register_tuning_column_preferences(app, get_db, _navigation_preference_owner)
 
 from modules.release_notice import register as register_release_notice
 register_release_notice(app, get_db, _navigation_preference_owner)

@@ -1724,6 +1724,7 @@ document.querySelectorAll('.tuning-calendar-column').forEach(function (column) {
 });
 
 </script>
+<script id="tuning-column-preferences" type="application/json">{{ tuning_column_preferences|tojson }}</script>
 <script src="{{ url_for('static', filename='tuning-column-order.js') }}" defer></script>
 </body>
 </html>

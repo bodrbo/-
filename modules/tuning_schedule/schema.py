@@ -141,3 +141,7 @@ def init_schema(conn):
 
     from .zones import init_schema as init_zones_schema
     init_zones_schema(conn)
+
+    conn.execute("""CREATE TABLE IF NOT EXISTS tuning_column_preferences (
+        owner_type TEXT NOT NULL, owner_id INTEGER NOT NULL, employee_ids TEXT NOT NULL,
+        PRIMARY KEY(owner_type, owner_id))""")
