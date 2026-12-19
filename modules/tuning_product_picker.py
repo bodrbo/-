@@ -28,12 +28,14 @@ def create_blueprint(get_db, staff_required, recompute, units):
         stock_params=[warehouse] if warehouse else []
         if request.args.get('in_stock')=='1':where.append(stock+'>0');params+=stock_params
         clause=' WHERE '+' AND '.join(where) if where else ''
-        rows=db.execute('SELECT p.id,p.name,p.sku,p.supplier,p.sale_price,p.cost_unit,p.photo_filename,'+stock+' AS stock FROM supply_products p'+clause+' ORDER BY p.name,p.id LIMIT 61 OFFSET ?',stock_params+params+[offset]).fetchall()
+        rows=db.execute('SELECT p.id,p.name,p.sku,p.supplier,p.sale_price,p.cost_unit,p.photo_filename,p.external_photo_url,'+stock+' AS stock FROM supply_products p'+clause+' ORDER BY p.name,p.id LIMIT 61 OFFSET ?',stock_params+params+[offset]).fetchall()
         result=[dict(row) for row in rows[:60]]
         labels={unit['value']:unit['label'] for unit in units}
         for product in result:
             product['unit_label']=labels.get(product['cost_unit'],product['cost_unit'])
-            product['photo_url']=url_for('static',filename='supply_photos/'+product.pop('photo_filename')) if product['photo_filename'] else None
+            filename=product.pop('photo_filename')
+            external_url=product.pop('external_photo_url')
+            product['photo_url']=url_for('static',filename='supply_photos/'+filename) if filename else external_url or None
         return jsonify(products=result,more=len(rows)>60,categories=[dict(r) for r in db.execute('SELECT id,name,parent_id FROM supply_categories ORDER BY name')],warehouses=[dict(r) for r in db.execute('SELECT id,name FROM supply_warehouses ORDER BY name')])
 
     @bp.route('/tuning/<int:order_id>/products/batch',methods=['POST'])

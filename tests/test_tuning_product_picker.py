@@ -59,3 +59,17 @@ class TuningProductPickerTests(_Fixture, unittest.TestCase):
         anonymous=appmod.app.test_client()
         self.assertEqual(anonymous.get('/tuning/catalog-picker').status_code,302)
         self.assertEqual(anonymous.post(f'/tuning/{self.order_id}/products/batch',json={'items':[self.item()]}).status_code,302)
+
+    def test_catalog_photos_use_external_url_and_prefer_uploaded_photo(self):
+        def product():
+            data=self.client.get('/tuning/catalog-picker',query_string={'q':self.MARK}).json
+            return next(p for p in data['products'] if p['id']==self.product_id)
+        self.assertIsNone(product()['photo_url'])
+        with appmod.app.app_context():
+            db=appmod.get_db()
+            db.execute('UPDATE supply_products SET external_photo_url=? WHERE id=?',('https://example.com/product.jpg',self.product_id));db.commit()
+        self.assertEqual(product()['photo_url'],'https://example.com/product.jpg')
+        with appmod.app.app_context():
+            db=appmod.get_db()
+            db.execute('UPDATE supply_products SET photo_filename=? WHERE id=?',('uploaded.jpg',self.product_id));db.commit()
+        self.assertTrue(product()['photo_url'].startswith('/static/supply_photos/uploaded.jpg'))

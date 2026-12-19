@@ -9,7 +9,7 @@ function error(message){byId('error').textContent=message||'';byId('error').hidd
 function photoButton(product){
  var button=el('button',undefined,'catalog-picker-photo');button.type='button';
  button.disabled=!product.photo_url;button.title=product.photo_url?'Открыть фотографию товара':'Фото товара не загружено';button.setAttribute('aria-label',button.title+' '+product.name);
- if(product.photo_url){var image=el('img');image.src=product.photo_url;image.alt=product.name;image.loading='lazy';button.append(image);}else{button.append(el('span','Нет фото'));}
+ if(product.photo_url){var image=el('img');image.src=product.photo_url;image.alt=product.name;image.loading='lazy';image.referrerPolicy='no-referrer';button.append(image);}else{button.append(el('span','Нет фото'));}
  button.addEventListener('click',function(){var viewer=document.getElementById('catalog-product-photo');document.getElementById('catalog-product-photo-image').src=product.photo_url;document.getElementById('catalog-product-photo-image').alt=product.name;document.getElementById('catalog-product-photo-title').textContent=product.name;viewer.showModal();});return button;
 }
 var photoViewer=document.getElementById('catalog-product-photo');document.getElementById('catalog-product-photo-close').addEventListener('click',function(){photoViewer.close();});photoViewer.addEventListener('click',function(event){if(event.target===photoViewer)photoViewer.close();});photoViewer.addEventListener('close',function(){document.getElementById('catalog-product-photo-image').removeAttribute('src');});
