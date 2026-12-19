@@ -1,0 +1,18 @@
+<dialog id="catalog-picker" class="catalog-picker" aria-labelledby="catalog-picker-title" data-catalog-url="{{ url_for('tuning_product_picker.catalog') }}" data-save-url="{{ url_for('tuning_product_picker.add',order_id=edit_order.id) }}">
+  <header class="catalog-picker-head"><div><h2 id="catalog-picker-title">Добавить товары из каталога</h2><p>Заказ №{{ edit_order.id }} · {{ edit_order.boat_model or edit_order.motor_model }}</p></div><button type="button" id="catalog-picker-close" class="icon-btn" aria-label="Закрыть">×</button></header>
+  <div class="catalog-picker-filters">
+    <label class="catalog-picker-search">Поиск<input type="search" id="catalog-picker-search" placeholder="Название, артикул или поставщик…" autocomplete="off"></label>
+    <label>Категория<select id="catalog-picker-category"><option value="">Все категории</option></select></label>
+    <label>Склад списания<select id="catalog-picker-warehouse"><option value="">Все склады · без списания</option></select></label>
+    <label class="catalog-picker-stock"><input type="checkbox" id="catalog-picker-stock"> Только в наличии</label>
+  </div>
+  <p class="hint catalog-picker-hint">Выбор склада ограничит показанные остатки и назначит склад списания добавляемым товарам. Без склада товары добавятся без списания.</p>
+  <p id="catalog-picker-error" class="alert" role="alert" hidden></p>
+  <div class="catalog-picker-body">
+    <section class="catalog-picker-results" aria-label="Товары каталога"><p id="catalog-picker-status" role="status" aria-live="polite"></p><div id="catalog-picker-list"></div><button type="button" id="catalog-picker-more" class="btn-secondary" hidden>Показать ещё</button></section>
+    <aside class="catalog-picker-basket"><details id="catalog-picker-selected" open><summary>Выбрано <span id="catalog-picker-count">0</span> <span id="catalog-picker-count-word">товаров</span></summary><div id="catalog-picker-basket"></div><p>Итого <strong id="catalog-picker-total">0 ₽</strong></p><p class="hint">Цены и скидки можно изменить в заказе.</p></details></aside>
+  </div>
+  <footer class="catalog-picker-footer"><button type="button" id="catalog-picker-manual" class="btn-secondary">Не нашли товар? Создать вручную</button><button type="button" id="catalog-picker-cancel" class="btn-secondary">Отмена</button><button type="button" id="catalog-picker-save" disabled>Добавить товары</button></footer>
+</dialog>
+<script src="{{ url_for('static',filename='tuning-product-picker.js') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('static',filename='tuning-product-picker.css') }}">

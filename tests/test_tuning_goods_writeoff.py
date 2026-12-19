@@ -270,8 +270,8 @@ class TuningGoodsWriteoffTests(unittest.TestCase):
         self.assertEqual(by_id[self.warehouse_id], 10)
         self.assertEqual(by_id[self.other_warehouse_id], 0)
         page = self.page()
-        self.assertIn('id="product_warehouse"', page)
-        self.assertIn("Не списывать", page)
+        self.assertIn('id="catalog-picker-warehouse"', page)
+        self.assertIn("без списания", page)
 
 
 if __name__ == "__main__":

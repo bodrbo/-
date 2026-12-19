@@ -906,66 +906,9 @@
     {% else %}
     <p class="hint">Товары из каталога пока не добавлены.</p>
     {% endif %}
-    <form action="{{ url_for('add_tuning_order_product', order_id=edit_order.id) }}" method="post"
-          class="entry-form goods-add-form" style="margin-top:14px;">
-      <div class="field combo-field goods-add-product" data-combo>
-        <label for="product_search">Товар из каталога</label>
-        <input type="text" id="product_search" class="combo-input" data-combo-input
-               placeholder="Название или артикул…" autocomplete="off">
-        <input type="hidden" name="product_id" data-combo-value>
-        <div class="combo-dropdown hidden" data-combo-dropdown>
-          <div class="combo-empty hidden" data-combo-empty>
-            <p>Ничего не найдено.</p>
-            <button type="button" class="btn-add" onclick="openCreateProductModal()">+ Создать товар</button>
-          </div>
-          {% for p in catalog_products %}
-          <div class="combo-option" data-value="{{ p.id }}"
-               data-label="{{ p.name }}{{ ' (' ~ p.sku ~ ')' if p.sku }}"
-               data-search="{{ (p.name ~ ' ' ~ (p.sku or ''))|lower }}"
-               data-price="{{ p.sale_price|float|round(2) }}">
-            <span class="combo-option-name">{{ p.name }}</span>
-            {% if p.sku %}<span class="combo-option-sku">{{ p.sku }}</span>{% endif %}
-            <span class="combo-option-price">{{ p.sale_price|money }} ₽ / {{ cost_units|selectattr('value', 'equalto', p.cost_unit)|map(attribute='label')|first }}</span>
-          </div>
-          {% endfor %}
-          <p class="combo-more hidden" data-combo-more></p>
-        </div>
-      </div>
-      <div class="field field-narrow goods-add-qty">
-        <label for="product_quantity">Количество</label>
-        <input type="text" inputmode="decimal" id="product_quantity" name="quantity" required>
-      </div>
-      <div class="field goods-add-warehouse">
-        <label for="product_warehouse">Склад списания</label>
-        <select id="product_warehouse" name="warehouse_id">
-          <option value="">Не списывать</option>
-          {% for w in goods_warehouses|default([]) %}
-          <option value="{{ w.id }}" data-name="{{ w.name }}">{{ w.name }}</option>
-          {% endfor %}
-        </select>
-        <span class="field-context">Необязательно. Спишется, когда статус заказа станет «В работе»</span>
-      </div>
-      <div class="field field-narrow goods-add-price">
-        <label for="product_unit_price">Цена, ₽</label>
-        <input type="text" inputmode="decimal" id="product_unit_price" name="unit_price" placeholder="Из каталога">
-        <span class="field-context">Можно изменить — только для этого заказа</span>
-      </div>
-      <div class="field field-narrow goods-add-discount">
-        <label for="product_discount_value">Скидка</label>
-        <div class="goods-add-discount-row">
-          <input type="text" inputmode="decimal" id="product_discount_value" name="discount_value" placeholder="0">
-          <select name="discount_type" aria-label="Вид скидки">
-            <option value="percent">%</option>
-            <option value="amount">₽ за ед.</option>
-          </select>
-        </div>
-        <span class="field-context">Необязательно</span>
-      </div>
-      <div class="field field-submit">
-        <label aria-hidden="true">&nbsp;</label>
-        <button type="submit">Добавить товар</button>
-      </div>
-    </form>
+    <button type="button" class="btn-secondary" id="catalog-picker-open">+ Добавить товары из каталога</button>
+    {% include '_tuning_product_picker.html' %}
+
     </div>
   </details>
 

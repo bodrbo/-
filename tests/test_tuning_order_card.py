@@ -34,7 +34,7 @@ class TuningOrderCardTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
         self.assertIn('id="tuning-form"', page)
-        self.assertIn('goods-add-form', page)
+        self.assertIn('id="catalog-picker-open"', page)
         self.assertNotIn('id="payments"', page)
         self.assertNotIn('id="events"', page)
         self.assertNotIn('id="order-card-menu"', page)

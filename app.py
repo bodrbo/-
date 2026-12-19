@@ -26378,6 +26378,9 @@ register_release_notice(app, get_db, _navigation_preference_owner)
 from modules import tuning_recommendations
 app.register_blueprint(tuning_recommendations.create_blueprint(get_db, admin_login_required, edit_tuning_order, SUBCONTRACT_REQUEST_SOURCE))
 
+from modules.tuning_product_picker import create_blueprint as create_product_picker_blueprint
+app.register_blueprint(create_product_picker_blueprint(get_db, admin_login_required, _recompute_order_totals, SUPPLY_COST_UNITS))
+
 init_db()
 
 if __name__ == "__main__":
