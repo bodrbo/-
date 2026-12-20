@@ -36,7 +36,7 @@ def create_order_events_blueprint(get_db, access_required, order_context, order_
         session["order_events_notice" if ok else "order_events_error"] = message
         return back(order_kind, order_id)
 
-    @blueprint.post("/events/<int:event_id>/confirm-visit")
+    @blueprint.route("/events/<int:event_id>/confirm-visit", methods=["POST"])
     @access_required
     def confirm_visit(event_id):
         db = get_db()

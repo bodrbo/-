@@ -304,7 +304,7 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
             return render_form(db, dict(row), items, form_state=state, error=error), 400
         return render_form(db, dict(row), [dict(i) for i in repository.list_items(db, order_id)])
 
-    @blueprint.get("/dealer/orders/<int:order_id>/request-photo")
+    @blueprint.route("/dealer/orders/<int:order_id>/request-photo")
     @access_required
     def request_photo(order_id):
         return request_photo_response(get_db(), order_id)

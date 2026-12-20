@@ -14,6 +14,10 @@ from . import repository, services
 from .constants import DEFAULT_GOODS_UNIT, ORDER_TYPE_EQUIPMENT
 
 
+# Moscow has used UTC+3 year-round since 2014. Passenger may run Python 3.7,
+# so the current booking calendar must not depend on the zoneinfo module.
+MOSCOW = dt.timezone(dt.timedelta(hours=3))
+
 BOAT_TEXT_LIMITS = {
     "request_id": 128, "name": 200, "phone": 64, "boat_model": 200,
     "message": 5000, "source_url": 2048, "submitted_at": 100,

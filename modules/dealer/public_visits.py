@@ -2,7 +2,6 @@
 
 import datetime as dt
 import re
-from zoneinfo import ZoneInfo
 
 from flask import jsonify, request
 
@@ -11,12 +10,11 @@ from modules.order_events.constants import TEXT_MAX_LENGTH
 from modules.tuning_schedule import repository as schedule
 
 from .site_integration import (
-    BOAT_REQUIRED_FIELDS, BOAT_TEXT_LIMITS, IntegrationError, create_boat_order,
+    BOAT_REQUIRED_FIELDS, BOAT_TEXT_LIMITS, MOSCOW, IntegrationError, create_boat_order,
     create_site_blueprint, invalid_payload, request_fingerprint, validate_boat_request,
 )
 
 
-MOSCOW = ZoneInfo("Europe/Moscow")
 VISIT_HOST_NAME = "Жмаев Даниил Евгеньевич"
 VISIT_STATUS = "viewing_scheduled"
 BOOKING_DAYS_AHEAD = 60
@@ -101,7 +99,7 @@ def create_public_visits_blueprint(get_db, secret_provider, host_id_provider, re
         "dealer_public_visits", secret_provider, "Онлайн-запись на просмотр пока не настроена.",
     )
 
-    @blueprint.post(PATH)
+    @blueprint.route(PATH, methods=["POST"])
     def create_booking():
         if request.content_length is not None and request.content_length > 64 * 1024:
             raise invalid_payload("Запрос на просмотр слишком большой.")

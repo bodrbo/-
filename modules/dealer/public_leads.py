@@ -2,21 +2,20 @@
 
 import datetime as dt
 import io
-from zoneinfo import ZoneInfo
+import json
 
-from flask import abort, current_app, jsonify, request, send_file
+from flask import abort, jsonify, request, send_file
 
 from modules.order_events.services import add_new_request
 
 from .constants import DEFAULT_STATUS
 from .site_integration import (
-    BOAT_REQUIRED_FIELDS, BOAT_TEXT_LIMITS, IntegrationError, create_boat_order,
+    BOAT_REQUIRED_FIELDS, BOAT_TEXT_LIMITS, MOSCOW, IntegrationError, create_boat_order,
     create_site_blueprint, invalid_payload, request_fingerprint, validate_boat_request,
 )
 
 
 PATH = "/api/integrations/dealer-leads"
-MOSCOW = ZoneInfo("Europe/Moscow")
 MAX_BODY_SIZE = 8 * 1024 * 1024
 MAX_PHOTO_PIXELS = 40_000_000
 FORM_NOTES = {
@@ -119,7 +118,7 @@ def create_public_leads_blueprint(get_db, secret_provider, resolve_client, decod
         "dealer_public_leads", secret_provider, "Приём заявок дилерского центра пока не настроен.",
     )
 
-    @blueprint.post(PATH)
+    @blueprint.route(PATH, methods=["POST"])
     def create_lead():
         if not request.is_json:
             raise invalid_payload("Передайте заявку в формате JSON.")
@@ -129,7 +128,7 @@ def create_public_leads_blueprint(get_db, secret_provider, resolve_client, decod
         if len(raw) > MAX_BODY_SIZE:
             raise invalid_payload("Заявка слишком большая.")
         try:
-            payload = current_app.json.loads(raw)
+            payload = json.loads(raw)
         except (ValueError, RecursionError):
             raise invalid_payload("Передайте заявку в формате JSON.") from None
         if not isinstance(payload, dict):
