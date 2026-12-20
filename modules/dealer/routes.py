@@ -11,6 +11,7 @@ from .constants import (
     GOODS_UNITS, ITEM_KINDS, ORDER_ITEM_KINDS, ORDER_TYPE_EQUIPMENT, ORDER_TYPE_GOODS, PAYMENT_TYPES,
     STATUS_LABELS, STATUSES_BY_TYPE,
 )
+from .public_leads import request_photo_response
 
 
 def create_dealer_blueprint(get_db, access_required, client_choices, resolve_client,
@@ -191,6 +192,7 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
             ] if order_type == ORDER_TYPE_GOODS else [],
             goods_units=GOODS_UNITS,
             order=order, items=items, form_state=form_state, error=error,
+            request_photo_name=repository.request_photo_name(db, order["id"]) if order else None,
             catalog=[
                 {"id": p["id"], "kind": p["equipment_type"], "name": p["model_name"],
                  "brand": p["brand"] or "", "price": p["price"]}
@@ -242,12 +244,14 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
 
     def save_from_request(db, order_id, order_type):
         positions, known = catalog_maps(db)
+        existing_items = {i["id"]: i for i in repository.list_items(db, order_id)} if order_id else {}
         error, data = services.parse_order_form(
             request.form, known, order_type, goods_units(db) if order_type == ORDER_TYPE_GOODS else None,
             boat_names=repository.boat_profile_names(positions),
             known_options={o["id"]: o for o in options.catalog(db)},
             delivery_names=cities.selected_names(db, request.form.getlist("item_delivery_city_id[]")),
-            existing_items={i["id"]: i for i in repository.list_items(db, order_id)} if order_id else {},
+            existing_items=existing_items,
+            allow_empty_equipment=bool(order_id and not existing_items and repository.is_site_lead(db, order_id)),
         )
         if error:
             return error, None
@@ -299,6 +303,11 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
             state, items = state_from_form(request.form)
             return render_form(db, dict(row), items, form_state=state, error=error), 400
         return render_form(db, dict(row), [dict(i) for i in repository.list_items(db, order_id)])
+
+    @blueprint.get("/dealer/orders/<int:order_id>/request-photo")
+    @access_required
+    def request_photo(order_id):
+        return request_photo_response(get_db(), order_id)
 
     @blueprint.route("/dealer/orders/<int:order_id>/supply-contract", methods=["GET", "POST"])
     @access_required

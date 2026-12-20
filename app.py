@@ -159,6 +159,8 @@ from modules.dealer import (
     create_dealer_blueprint,
     init_schema as init_dealer_schema,
 )
+from modules.dealer.public_leads import create_public_leads_blueprint, request_photo_response
+from modules.dealer.public_visits import create_public_visits_blueprint
 from modules.client_equipment import (
     cabinet_context as client_equipment_context,
     create_client_equipment_blueprint,
@@ -347,7 +349,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-19-tuning-column-preferences"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-20-dealer-site-requests"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -1272,6 +1274,9 @@ TILDA_WEBHOOK_SECRET = os.environ.get("TILDA_WEBHOOK_SECRET")
 # deliberately environment-only; without it the JSON API stays unavailable.
 # ---------------------------------------------------------------------
 TUNING_SITE_WEBHOOK_SECRET = os.environ.get("TUNING_SITE_WEBHOOK_SECRET")
+DEALER_SITE_WEBHOOK_SECRET = os.environ.get("DEALER_SITE_WEBHOOK_SECRET", "").strip()
+DEALER_VISIT_WEBHOOK_SECRET = os.environ.get("DEALER_VISIT_WEBHOOK_SECRET", "").strip()
+DEALER_VISIT_HOST_EMPLOYEE_ID = os.environ.get("DEALER_VISIT_HOST_EMPLOYEE_ID", "").strip()
 
 # Server-to-server booking API for bodrbo-fort.ru. The public site keeps the
 # same value in a PHP config file outside public_html and never exposes it to
@@ -6530,6 +6535,26 @@ app.register_blueprint(
         ),
     )
 )
+app.register_blueprint(
+    create_public_visits_blueprint(
+        get_db=get_shared_db,
+        secret_provider=lambda: DEALER_VISIT_WEBHOOK_SECRET or TUNING_SITE_WEBHOOK_SECRET,
+        host_id_provider=lambda: DEALER_VISIT_HOST_EMPLOYEE_ID,
+        resolve_client=lambda db, phone, name: _get_or_create_client(
+            db, phone, name, "", update_contact=False
+        ),
+    )
+)
+app.register_blueprint(
+    create_public_leads_blueprint(
+        get_db=get_shared_db,
+        secret_provider=lambda: DEALER_SITE_WEBHOOK_SECRET or DEALER_VISIT_WEBHOOK_SECRET or TUNING_SITE_WEBHOOK_SECRET,
+        resolve_client=lambda db, phone, name: _get_or_create_client(
+            db, phone, name, "", update_contact=False
+        ),
+        decode_photo=lambda value: _validate_tuning_lead_photo(value),
+    )
+)
 
 
 # =======================================================================
@@ -6586,6 +6611,11 @@ def client_dealer_receipt_pdf(token, order_id, payment_id):
     if client is None:
         return redirect(url_for("home"))
     return _dealer_receipt_pdf_response(db, order_id, payment_id, client_id=client["id"])
+
+
+@app.route("/client/<token>/dealer/<int:order_id>/request-photo")
+def client_dealer_request_photo(token, order_id):
+    return request_photo_response(get_db(), order_id, client_token=token)
 
 
 def _create_tuning_order_from_dealer(db, dealer_order, items, admin_id):
@@ -6700,10 +6730,13 @@ def _order_event_context(db, order_kind, order_id):
             "client": order["client_name"], "label": f"Заказ №{order['id']}",
             "tuning_order_id": order["id"] if order["status"] != "cancelled" else None,
         }
-    order = db.execute("SELECT id, client_name FROM dealer_orders WHERE id = ?", (order_id,)).fetchone()
+    order = db.execute("SELECT id, client_name, status FROM dealer_orders WHERE id = ?", (order_id,)).fetchone()
     if order is None:
         return None
-    return {"client": order["client_name"], "label": f"Дилерский центр, заказ №{order['id']}", "tuning_order_id": None}
+    return {
+        "client": order["client_name"], "label": f"Дилерский центр, заказ №{order['id']}",
+        "tuning_order_id": None, "status": order["status"],
+    }
 
 
 def _order_event_url(order_kind, order_id):
@@ -6712,10 +6745,10 @@ def _order_event_url(order_kind, order_id):
     return url_for("edit_tuning_order", order_id=order_id)
 
 
-def _create_visit_schedule_task(db, host, title, comment, day, start, hours, tuning_order_id):
+def _create_visit_schedule_task(db, host, title, comment, day, start, hours, tuning_order_id, *, commit=True):
     """A visit handed to `host`: an unpaid task of theirs in the tuning schedule."""
     return tuning_schedule_services.create_free_task(
-        db, host, title, "", comment, [(day, start, str(hours))], order_id=tuning_order_id, unpaid=True,
+        db, host, title, "", comment, [(day, start, str(hours))], order_id=tuning_order_id, unpaid=True, commit=commit,
     )
 
 
@@ -16820,6 +16853,7 @@ def _client_dealer_orders(db, client_id, with_payments):
             for item in dealer_repository.list_items(db, order["id"], include_cost=with_payments)
         ]
         order["paid_amount"] = dealer_repository.paid_amount(db, order["id"])
+        order["request_photo_name"] = dealer_repository.request_photo_name(db, order["id"])
         order["receipt_payments"] = dealer_repository.client_receipts(db, order["id"])
         order["remaining"] = max(0.0, order["total"] - order["paid_amount"])
         order["discount_amount"] = max(0.0, order["subtotal"] - order["total"])

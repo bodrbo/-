@@ -105,6 +105,46 @@ def init_schema(conn):
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_dealer_order_items_order ON dealer_order_items (order_id)"
     )
+    # Keep the request ID even if the order or visit is deleted. A delayed
+    # retry must never recreate an appointment that staff removed.
+    visit_columns = {row[1] for row in conn.execute("PRAGMA table_info(dealer_visit_requests)")}
+    if "starts_at" in visit_columns:
+        # Preserve any local requests made while testing the earlier slot API.
+        conn.execute("SAVEPOINT dealer_visit_dates")
+        conn.execute("ALTER TABLE dealer_visit_requests RENAME TO dealer_visit_slot_requests")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS dealer_visit_requests (
+            request_id TEXT PRIMARY KEY NOT NULL,
+            request_hash TEXT NOT NULL,
+            order_id INTEGER NOT NULL,
+            event_id INTEGER NOT NULL,
+            visit_date TEXT NOT NULL
+        )
+    """)
+    if "starts_at" in visit_columns:
+        conn.execute("""
+            INSERT INTO dealer_visit_requests (request_id, request_hash, order_id, event_id, visit_date)
+            SELECT request_id, request_hash, order_id, event_id, SUBSTR(starts_at, 1, 10)
+            FROM dealer_visit_slot_requests
+        """)
+        conn.execute("DROP TABLE dealer_visit_slot_requests")
+        conn.execute("RELEASE dealer_visit_dates")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS dealer_lead_requests (
+            request_id TEXT PRIMARY KEY NOT NULL,
+            request_hash TEXT NOT NULL,
+            order_id INTEGER NOT NULL UNIQUE,
+            event_id INTEGER NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS dealer_request_photos (
+            order_id INTEGER PRIMARY KEY REFERENCES dealer_orders(id) ON DELETE CASCADE,
+            original_name TEXT NOT NULL,
+            mime_type TEXT NOT NULL,
+            contents BLOB NOT NULL
+        )
+    """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS dealer_supply_contracts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -63,13 +63,14 @@ def list_day_task_employee_ids(db, day):
     }
 
 
-def add_day_crew_member(db, day, employee_id, timestamp, shift_start=None, shift_end=None):
+def add_day_crew_member(db, day, employee_id, timestamp, shift_start=None, shift_end=None, *, commit=True):
     cursor = db.execute(
         "INSERT OR IGNORE INTO tuning_schedule_day_crew "
         "(work_date, employee_id, created_at, shift_start, shift_end) VALUES (?, ?, ?, ?, ?)",
         (day, employee_id, timestamp, shift_start, shift_end),
     )
-    db.commit()
+    if commit:
+        db.commit()
     return cursor.rowcount > 0
 
 
@@ -259,7 +260,7 @@ def list_task_members(db, task_id):
     ).fetchall()
 
 
-def replace_task_members(db, task_id, members):
+def replace_task_members(db, task_id, members, *, commit=True):
     """Sets the further participants of a task to [(employee_name, rate,
     hours)] — hours None = the task's own; someone who stays keeps their
     payout record."""
@@ -279,7 +280,8 @@ def replace_task_members(db, task_id, members):
                 "VALUES (?, ?, ?, ?)",
                 (task_id, name, rate, hours),
             )
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def rename_task_member(db, task_id, old_name, new_name):
@@ -417,18 +419,19 @@ def get_task(db, task_id):
     ).fetchone()
 
 
-def create_task(db, assignment_id, employee_name, title, rate, comment, created_at, order_id=None):
+def create_task(db, assignment_id, employee_name, title, rate, comment, created_at, order_id=None, *, commit=True):
     cur = db.execute(
         "INSERT INTO tuning_schedule_tasks "
         "(assignment_id, employee_name, title, rate, comment, created_at, order_id) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (assignment_id, employee_name, title, rate, comment, created_at, order_id),
     )
-    db.commit()
+    if commit:
+        db.commit()
     return cur.lastrowid
 
 
-def add_task_day(db, task_id, work_date, start_time, planned_hours):
+def add_task_day(db, task_id, work_date, start_time, planned_hours, *, commit=True):
     """Places a task on a day, replacing that day's placement if the task
     already has one. Update-then-insert rather than an upsert clause: the
     production SQLite is too old for upserts (it fails with a syntax error
@@ -444,7 +447,8 @@ def add_task_day(db, task_id, work_date, start_time, planned_hours):
             "VALUES (?, ?, ?, ?)",
             (task_id, work_date, start_time, planned_hours),
         )
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def remove_task_day(db, task_id, day_id):

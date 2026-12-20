@@ -1,6 +1,6 @@
 """Add / delete routes of the order events (shared by tuning and dealer orders)."""
 
-from flask import Blueprint, redirect, request, session
+from flask import Blueprint, abort, redirect, request, session
 
 from . import repository, services
 from .constants import ORDER_KINDS
@@ -35,6 +35,22 @@ def create_order_events_blueprint(get_db, access_required, order_context, order_
         )
         session["order_events_notice" if ok else "order_events_error"] = message
         return back(order_kind, order_id)
+
+    @blueprint.post("/events/<int:event_id>/confirm-visit")
+    @access_required
+    def confirm_visit(event_id):
+        db = get_db()
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            event = repository.get_event(db, event_id)
+            if event is None or event["order_kind"] != "dealer":
+                abort(404)
+            context = order_context(db, "dealer", event["order_id"])
+            if context is None:
+                abort(404)
+            ok, message = services.confirm_dealer_visit(db, event, request.form, context, make_visit_task)
+        session["order_events_notice" if ok else "order_events_error"] = message
+        return redirect(order_url("dealer", event["order_id"]) + f"#event-{event_id}")
 
     @blueprint.route("/events/<int:event_id>/delete", methods=["POST"])
     @access_required

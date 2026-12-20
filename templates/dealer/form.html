@@ -257,6 +257,17 @@
 </section>
 {% endif %}
 
+{% if request_photo_name %}
+<section class="panel">
+  <h2>Фото из заявки</h2>
+  {% set photo_url = url_for('dealer.request_photo', order_id=order.id) %}
+  <a href="{{ photo_url }}" target="_blank" rel="noopener">
+    <img src="{{ photo_url }}" alt="{{ request_photo_name }}" width="240" height="180" loading="lazy"
+         style="max-width:100%;object-fit:contain">
+  </a>
+</section>
+{% endif %}
+
 {% if events_panel %}{% include '_order_events_panel.html' %}{% endif %}
 
 <section class="panel">

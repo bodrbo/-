@@ -28,6 +28,14 @@ def get_event(db, event_id):
     return db.execute("SELECT * FROM order_events WHERE id = ?", (event_id,)).fetchone()
 
 
+def set_visit_time(db, event_id, day, time, duration_minutes, task_id):
+    db.execute(
+        "UPDATE order_events SET event_date = ?, event_time = ?, duration_minutes = ?, schedule_task_id = ? "
+        "WHERE id = ?",
+        (day, time, duration_minutes, task_id, event_id),
+    )
+
+
 def delete_event(db, event_id):
     db.execute("DELETE FROM order_events WHERE id = ?", (event_id,))
 

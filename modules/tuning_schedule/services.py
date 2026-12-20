@@ -797,7 +797,7 @@ def _clean_rate(db, employee_name, raw_rate, errors, allow_zero=False):
     return rate
 
 
-def _ensure_on_roster(db, employee_name, clean_days, everyone=False):
+def _ensure_on_roster(db, employee_name, clean_days, everyone=False, *, commit=True):
     """An administrator isn't required to be on the shift schedule; when a
     task is put on a day they are not on, they are added to that day's
     roster (default hours, widened to cover the task). Anyone else is left
@@ -816,7 +816,7 @@ def _ensure_on_roster(db, employee_name, clean_days, everyone=False):
         shift_start = min(_minutes(DEFAULT_SHIFT_START), start)
         shift_end = max(_minutes(DEFAULT_SHIFT_END), min(start + round(hours * 60), 24 * 60 - 1))
         repository.add_day_crew_member(
-            db, work_date, employee_id, current_timestamp(), _label(shift_start), _label(shift_end)
+            db, work_date, employee_id, current_timestamp(), _label(shift_start), _label(shift_end), commit=commit
         )
         added.append(work_date)
     return added
@@ -943,7 +943,7 @@ def _pay_unpaid_members(db, task, pay_free_task):
 
 
 def create_free_task(db, employee_name, title, rate, comment, day_rows, order_id=None, extras=(),
-                     unpaid=False):
+                     unpaid=False, *, commit=True):
     """A task that is not tied to a work item. With `order_id` it still
     belongs to that project (tuning order) and is shown with it. `extras`
     are raw (name, rate) rows of further participants of the same task.
@@ -970,16 +970,18 @@ def create_free_task(db, employee_name, title, rate, comment, day_rows, order_id
         _break_errors(db, shares, clean_days, errors)
     if errors:
         return False, " ".join(errors), None
-    added_days = _ensure_on_roster(db, employee_name, clean_days, everyone=unpaid)
+    added_days = _ensure_on_roster(db, employee_name, clean_days, everyone=unpaid, commit=False)
     task_id = repository.create_task(
-        db, None, employee_name, title, rate, comment, current_timestamp(), order_id
+        db, None, employee_name, title, rate, comment, current_timestamp(), order_id, commit=False
     )
     for work_date, start_time, hours in clean_days:
-        repository.add_task_day(db, task_id, work_date, start_time, hours)
+        repository.add_task_day(db, task_id, work_date, start_time, hours, commit=False)
     if members:
-        repository.replace_task_members(db, task_id, members)
+        repository.replace_task_members(db, task_id, members, commit=False)
         for name, _rate, member_hours in members:
-            added_days += _ensure_on_roster(db, name, person_days(clean_days, member_hours))
+            added_days += _ensure_on_roster(db, name, person_days(clean_days, member_hours), commit=False)
+    if commit:
+        db.commit()
     return True, "Задача добавлена в расписание." + _roster_note(employee_name, added_days), task_id
 
 

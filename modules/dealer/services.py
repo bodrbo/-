@@ -277,7 +277,8 @@ def _parse_goods_items(form, known_products, errors):
 
 
 def parse_order_form(form, known_profiles, order_type=ORDER_TYPE_EQUIPMENT, known_products=None,
-                     known_options=None, existing_items=None, delivery_names=None, boat_names=None):
+                     known_options=None, existing_items=None, delivery_names=None, boat_names=None,
+                     *, allow_empty_equipment=False):
     """Reads the order form. known_profiles: {profile_id: equipment_type} of
     the catalog of boats and motors, known_products: {product_id: unit} of
     the warehouse catalog (goods orders). Returns (error, data); the lines
@@ -321,7 +322,7 @@ def parse_order_form(form, known_profiles, order_type=ORDER_TYPE_EQUIPMENT, know
         items = _parse_equipment_items(
             form, known_profiles, errors, known_options, existing_items, delivery_names, boat_names,
         )
-        if not items and not errors:
+        if not items and not errors and not allow_empty_equipment:
             errors.append("Добавьте в заказ хотя бы одну лодку, мотор или доставку.")
 
     subtotal, total = order_totals(items, discount_type, discount_value)
@@ -564,6 +565,7 @@ def delete_order(db, order_id):
         return False, "По заказу есть платежи — удалить его нельзя, переведите в статус «Отменён»."
     shipping.release(db, order_id)       # an order shipped and never paid gives its goods back
     db.execute("DELETE FROM dealer_supply_contracts WHERE order_id = ?", (order_id,))
+    db.execute("DELETE FROM dealer_request_photos WHERE order_id = ?", (order_id,))
     db.execute("DELETE FROM dealer_order_items WHERE order_id = ?", (order_id,))
     db.execute("DELETE FROM dealer_orders WHERE id = ?", (order_id,))
     db.commit()

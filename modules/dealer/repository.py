@@ -140,6 +140,19 @@ def list_items(db, order_id, include_cost=True):
     ).fetchall()]
 
 
+def request_photo_name(db, order_id):
+    row = db.execute(
+        "SELECT original_name FROM dealer_request_photos WHERE order_id = ?", (order_id,)
+    ).fetchone()
+    return row["original_name"] if row is not None else None
+
+
+def is_site_lead(db, order_id):
+    return db.execute(
+        "SELECT 1 FROM dealer_lead_requests WHERE order_id = ?", (order_id,)
+    ).fetchone() is not None
+
+
 def list_payments(db, order_id):
     return db.execute(
         "SELECT * FROM dealer_payments WHERE order_id = ? ORDER BY paid_at DESC, id DESC", (order_id,)

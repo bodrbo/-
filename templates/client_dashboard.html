@@ -816,6 +816,11 @@
               </tbody>
             </table>
           </div>
+          {% if d.request_photo_name %}
+          {% set photo_url = url_for('dealer.request_photo', order_id=d.id) if is_admin_view
+                             else url_for('client_dealer_request_photo', token=client.token, order_id=d.id) %}
+          <p><a href="{{ photo_url }}" target="_blank" rel="noopener">Фото из заявки · {{ d.request_photo_name }}</a></p>
+          {% endif %}
           {% if d.receipt_payments %}
           <div class="client-receipts" aria-label="Кассовые чеки по заказу №Д{{ d.id }}">
             <div class="client-receipts-heading">

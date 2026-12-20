@@ -30,6 +30,29 @@
       <p class="muted" style="margin:4px 0;">Принимает: {{ event.host_employee }}{% if event.task_exists %} · <a href="{{ url_for('tuning_schedule.index', date=event.event_date) }}">задача в расписании</a>{% endif %}</p>
       {% endif %}
       {% if event.text %}<p class="note-text">{{ event.text }}</p>{% endif %}
+      {% if event.awaiting_time and order.status != 'cancelled' %}
+      <p class="muted">Время уточняется по телефону.</p>
+      <details class="order-event-task-create">
+        <summary>Указать время визита</summary>
+        <form action="{{ url_for('order_events.confirm_visit', event_id=event.id) }}" method="post" class="entry-form">
+          <div class="field field-narrow">
+            <label for="visit_date_{{ event.id }}">Дата визита</label>
+            <input id="visit_date_{{ event.id }}" name="event_date" type="date" value="{{ event.event_date }}" required>
+          </div>
+          <div class="field field-narrow">
+            <label for="visit_time_{{ event.id }}">Время визита</label>
+            <input id="visit_time_{{ event.id }}" name="event_time" type="time" required>
+          </div>
+          <div class="field field-narrow">
+            <label for="visit_minutes_{{ event.id }}">Продолжительность</label>
+            <select id="visit_minutes_{{ event.id }}" name="duration_minutes">
+              {% for minutes, label in ev.durations %}<option value="{{ minutes }}" {% if minutes == ev.default_duration %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field field-submit"><button type="submit">Сохранить время</button></div>
+        </form>
+      </details>
+      {% endif %}
       {% if event.legacy_note %}{% with note=event.legacy_note %}{% include '_tuning_legacy_event_reminders.html' %}{% endwith %}{% endif %}
       {% if ev.tasks_enabled %}
       {% if event.tasks %}

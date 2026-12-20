@@ -48,23 +48,38 @@ def parse_manual_event(form):
         "duration_minutes": None, "host_employee": "",
     }
     if kind == "visit":
-        event_time = _parse_time(form.get("event_time"))
-        if event_time is None:
-            return "Укажите время визита.", None
-        try:
-            minutes = int(str(form.get("duration_minutes") or DEFAULT_VISIT_MINUTES).strip())
-        except ValueError:
-            return "Продолжительность визита указана неверно.", None
-        if not MIN_VISIT_MINUTES <= minutes <= MAX_VISIT_MINUTES:
-            return "Продолжительность визита — от 5 минут до 12 часов.", None
-        start = int(event_time[:2]) * 60 + int(event_time[3:])
-        if start + minutes > 24 * 60:
-            return "Визит должен закончиться до конца суток — сократите продолжительность или начните раньше.", None
-        data.update(
-            event_time=event_time, duration_minutes=minutes,
-            host_employee=str(form.get("host_employee", "")).strip(),
-        )
+        error, timing = _visit_timing(form)
+        if error:
+            return error, None
+        data.update(timing, host_employee=str(form.get("host_employee", "")).strip())
     return None, data
+
+
+def _visit_timing(form):
+    event_time = _parse_time(form.get("event_time"))
+    if event_time is None:
+        return "Укажите время визита.", None
+    try:
+        minutes = int(str(form.get("duration_minutes") or DEFAULT_VISIT_MINUTES).strip())
+    except ValueError:
+        return "Продолжительность визита указана неверно.", None
+    if not MIN_VISIT_MINUTES <= minutes <= MAX_VISIT_MINUTES:
+        return "Продолжительность визита — от 5 минут до 12 часов.", None
+    start = int(event_time[:2]) * 60 + int(event_time[3:])
+    if start + minutes > 24 * 60:
+        return "Визит должен закончиться до конца суток — сократите продолжительность или начните раньше.", None
+    return None, {"event_time": event_time, "duration_minutes": minutes}
+
+
+def _schedule_visit(db, data, context, make_visit_task, *, commit=True):
+    title = "Визит: " + (context.get("client") or context.get("label") or "клиент")
+    comment = context.get("label", "")
+    if data["text"]:
+        comment = (comment + ". " if comment else "") + data["text"]
+    return make_visit_task(
+        db, data["host_employee"], title, comment, data["event_date"], data["event_time"],
+        data["duration_minutes"] / 60.0, context.get("tuning_order_id"), commit=commit,
+    )
 
 
 def add_manual_event(db, order_kind, order_id, form, author_admin_id, context, make_visit_task, now=None):
@@ -80,14 +95,7 @@ def add_manual_event(db, order_kind, order_id, form, author_admin_id, context, m
     task_id = None
     message = "Событие добавлено."
     if data["kind"] == "visit" and data["host_employee"]:
-        title = "Визит: " + (context.get("client") or context.get("label") or "клиент")
-        comment = context.get("label", "")
-        if data["text"]:
-            comment = (comment + ". " if comment else "") + data["text"]
-        ok, task_message, task_id = make_visit_task(
-            db, data["host_employee"], title, comment, data["event_date"], data["event_time"],
-            data["duration_minutes"] / 60.0, context.get("tuning_order_id"),
-        )
+        ok, task_message, task_id = _schedule_visit(db, data, context, make_visit_task)
         if not ok:
             return False, task_message
         message = "Визит добавлен, в расписании тюнинга создана задача для " + data["host_employee"] + "."
@@ -100,6 +108,31 @@ def add_manual_event(db, order_kind, order_id, form, author_admin_id, context, m
     )
     db.commit()
     return True, message
+
+
+def confirm_dealer_visit(db, event, form, context, make_visit_task):
+    """Fill the time of the existing visit in the caller's transaction."""
+    if event["kind"] != "visit":
+        return False, "Указать время можно только для визита."
+    if event["event_time"]:
+        return False, "Время визита уже сохранено."
+    if context.get("status") == "cancelled":
+        return False, "Заказ отменён."
+    data = dict(event)
+    data["event_date"] = _parse_date(form.get("event_date", event["event_date"]))
+    if data["event_date"] is None:
+        return False, "Укажите дату визита."
+    error, timing = _visit_timing(form)
+    if error:
+        return False, error
+    data.update(timing)
+    ok, message, task_id = _schedule_visit(db, data, context, make_visit_task, commit=False)
+    if not ok:
+        return False, message
+    repository.set_visit_time(
+        db, event["id"], data["event_date"], data["event_time"], data["duration_minutes"], task_id,
+    )
+    return True, "Время визита сохранено. Задача добавлена в расписание."
 
 
 def add_new_request(db, order_kind, order_id, text, created_at):
@@ -237,7 +270,11 @@ def panel_context(db, order_kind, order_id, hosts, recipients=None, tasks_enable
         if event["event_time"] and event["duration_minutes"]:
             end = int(event["event_time"][:2]) * 60 + int(event["event_time"][3:]) + event["duration_minutes"]
             event["end_time"] = "%02d:%02d" % (end // 60 % 24, end % 60)
-        event["upcoming"] = event["kind"] == "visit" and (event["event_date"], event["event_time"]) >= stamp
+        event["awaiting_time"] = order_kind == "dealer" and event["kind"] == "visit" and not event["event_time"]
+        event["upcoming"] = event["kind"] == "visit" and (
+            event["event_date"] >= today if event["awaiting_time"]
+            else (event["event_date"], event["event_time"]) >= stamp
+        )
         event["tasks"] = tasks_by_event.get(event["id"], [])
         event["task_title"] = TASK_TITLE_SUGGESTIONS.get(event["kind"], "")
         events.append(event)
