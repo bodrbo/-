@@ -1,6 +1,7 @@
 import datetime as dt
 import json
 import re
+import sqlite3
 import unittest
 
 from werkzeug.datastructures import MultiDict
@@ -270,7 +271,7 @@ class DealerCenterTests(unittest.TestCase):
 
     # ---- deleting
 
-    def test_an_order_without_payments_can_be_deleted_one_with_payments_cannot(self):
+    def test_an_order_with_or_without_payments_can_be_deleted(self):
         self.create()
         first = self.order()["id"]
         self.client.post(f"/dealer/orders/{first}/delete")
@@ -279,10 +280,85 @@ class DealerCenterTests(unittest.TestCase):
         self.create()
         second = self.order()["id"]
         self.pay(second)
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            payment_id = db.execute("SELECT id FROM dealer_payments WHERE order_id = ?", (second,)).fetchone()["id"]
+            db.execute(
+                "INSERT INTO dealer_modulkassa_receipts (payment_id, doc_id, created_at, updated_at) "
+                "VALUES (?, 'dealer-delete-receipt-test', 'test', 'test')", (payment_id,),
+            )
+            db.commit()
         response = self.client.post(f"/dealer/orders/{second}/delete")
         self.assertEqual(response.status_code, 302)
-        self.assertIsNotNone(self.order(second))
-        self.assertIn("удалить его нельзя", self.notice()["message"])
+        self.assertIsNone(self.order(second))
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            self.assertIsNone(db.execute("SELECT id FROM dealer_payments WHERE id = ?", (payment_id,)).fetchone())
+            self.assertIsNone(db.execute(
+                "SELECT id FROM dealer_modulkassa_receipts WHERE payment_id = ?", (payment_id,),
+            ).fetchone())
+
+    def test_bulk_delete_uses_selection_and_retains_filters(self):
+        self.create()
+        first = self.order()["id"]
+        self.create()
+        second = self.order()["id"]
+        self.create()
+        other = self.order()["id"]
+        page = self.client.get("/dealer/orders?status=new_request").get_data(as_text=True)
+        self.assertIn('action="/dealer/orders/bulk-delete"', page)
+        self.assertIn(f'action="/dealer/orders/{first}/delete"', page)
+        self.assertIn('id="dealer-select-all"', page)
+        path = "/dealer/orders/bulk-delete"
+        invalid = {"order_id": [first, 2**63 - 1]}
+        anonymous = application_module.app.test_client()
+        self.assertNotEqual(anonymous.post(path, data={"order_id": first}).headers["Location"], "/dealer/orders")
+        self.client.post(path, data=invalid)
+        self.assertEqual(self.notice()["type"], "error")
+        self.assertIsNotNone(self.order(first))
+        self.client.post("/dealer/goods/bulk-delete", data={"order_id": first})
+        self.assertIsNotNone(self.order(first))
+        response = self.client.post(path, data={"order_id": [first, second, first], "return_status": "new_request"})
+        self.assertEqual(response.headers["Location"], "/dealer/orders?status=new_request")
+        self.assertIsNone(self.order(first))
+        self.assertIsNone(self.order(second))
+        self.assertIsNotNone(self.order(other))
+
+    def test_delete_rolls_back_event_task_cleanup_when_order_delete_fails(self):
+        self.create()
+        order_id = self.order()["id"]
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            task_id = db.execute(
+                "INSERT INTO tuning_schedule_tasks (employee_name, title, rate, created_at) "
+                "VALUES ('Тест', 'Визит заказа', 0, 'test')"
+            ).lastrowid
+            event_id = db.execute(
+                "INSERT INTO order_events (order_kind, order_id, kind, event_date, schedule_task_id, created_at) "
+                "VALUES ('dealer', ?, 'visit', '2026-10-10', ?, 'test')", (order_id, task_id),
+            ).lastrowid
+            db.execute("CREATE TRIGGER fail_dealer_delete BEFORE DELETE ON dealer_orders "
+                       "BEGIN SELECT RAISE(ABORT, 'test delete failure'); END")
+            db.commit()
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.client.post(f"/dealer/orders/{order_id}/delete")
+            self.assertIsNotNone(self.order(order_id))
+            self.assertTrue(self.items(order_id))
+            with application_module.app.app_context():
+                db = application_module.get_db()
+                self.assertIsNotNone(db.execute("SELECT id FROM order_events WHERE id = ?", (event_id,)).fetchone())
+                self.assertIsNotNone(db.execute("SELECT id FROM tuning_schedule_tasks WHERE id = ?", (task_id,)).fetchone())
+        finally:
+            with application_module.app.app_context():
+                db = application_module.get_db()
+                db.execute("DROP TRIGGER fail_dealer_delete")
+                db.commit()
+            self.client.post(f"/dealer/orders/{order_id}/delete")
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            self.assertIsNone(db.execute("SELECT id FROM order_events WHERE id = ?", (event_id,)).fetchone())
+            self.assertIsNone(db.execute("SELECT id FROM tuning_schedule_tasks WHERE id = ?", (task_id,)).fetchone())
 
     # ---- the list
 

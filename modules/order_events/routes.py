@@ -27,6 +27,8 @@ def create_order_events_blueprint(get_db, access_required, order_context, order_
         if order_kind not in ORDER_KINDS:
             return redirect("/")
         db = get_db()
+        if order_kind == "dealer":
+            db.execute("BEGIN IMMEDIATE")
         context = order_context(db, order_kind, order_id)
         if context is None:
             return redirect("/")
@@ -67,6 +69,7 @@ def create_order_events_blueprint(get_db, access_required, order_context, order_
     @access_required
     def add_task(event_id):
         db = get_db()
+        db.execute("BEGIN IMMEDIATE")
         event = repository.get_event(db, event_id)
         if event is None:
             return redirect("/")

@@ -1,5 +1,6 @@
 {% extends 'dealer/base.html' %}
 {% from '_status_picker.html' import status_picker %}
+{% from 'dealer/_order_menu.html' import order_menu %}
 {% set is_goods = order_type == 'goods' %}
 {% set list_endpoint = 'dealer.goods' if is_goods else 'dealer.orders' %}
 {% block title %}{{ 'Морские товары' if is_goods else 'Заказы' }} — Дилерский центр{% endblock %}
@@ -49,27 +50,54 @@
     </div>
   </form>
   {% if orders %}
+  <form action="{{ url_for('dealer.bulk_delete_orders', order_type=order_type) }}" method="post"
+        class="tuning-bulk-form dealer-bulk-form" id="dealer-bulk-form" hidden>
+    <input type="hidden" name="return_q" value="{{ search_query }}">
+    <input type="hidden" name="return_status" value="{{ selected_status }}">
+    <div class="tuning-bulk-count" aria-live="polite">
+      Выбрано: <strong id="dealer-bulk-count">0</strong>
+    </div>
+    <button type="submit" class="tuning-bulk-delete" disabled>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M4 5h12M8 5V3.5h4V5M6 5v11.5A1.5 1.5 0 007.5 18h5a1.5 1.5 0 001.5-1.5V5"/>
+      </svg>
+      Удалить
+    </button>
+  </form>
   <div class="table-scroll">
     <table class="records{{ ' dealer-orders-goods' if is_goods }}" id="dealer-orders-table">
       <colgroup>
+        <col class="dealer-col-select">
         <col class="dealer-col-number">
         <col class="dealer-col-date">
         <col class="dealer-col-client">
         {% if not is_goods %}<col class="dealer-col-items">{% endif %}
         <col class="dealer-col-amount">
+        <col class="dealer-col-actions">
         <col class="dealer-col-status">
       </colgroup>
       <thead>
-        <tr><th>№</th><th>Дата</th><th>Клиент</th>{% if not is_goods %}<th>Позиции</th>{% endif %}<th>Итог</th><th>Статус</th></tr>
+        <tr>
+          <th class="tuning-select-cell">
+            <input type="checkbox" id="dealer-select-all" aria-label="Выбрать все показанные заказы">
+          </th>
+          <th>№</th><th>Дата</th><th>Клиент</th>{% if not is_goods %}<th>Позиции</th>{% endif %}<th>Итог</th>
+          <th aria-label="Действия с заказом"></th><th>Статус</th>
+        </tr>
       </thead>
       <tbody>
         {% for o in orders %}
-        <tr class="row-clickable{{ ' dealer-cancelled' if o.status == 'cancelled' }}" onclick="if (!event.target.closest('[data-status-picker-form], a, button')) window.location.href='{{ url_for('dealer.order', order_id=o.id) }}'">
+        <tr class="row-clickable{{ ' dealer-cancelled' if o.status == 'cancelled' }}" onclick="if (!event.target.closest('[data-status-picker-form], .tuning-select-cell, .tuning-order-menu-cell, a, button')) window.location.href='{{ url_for('dealer.order', order_id=o.id) }}'">
+          <td class="tuning-select-cell">
+            <input type="checkbox" name="order_id" value="{{ o.id }}" form="dealer-bulk-form"
+                   aria-label="Выбрать заказ №{{ o.id }}">
+          </td>
           <td><a href="{{ url_for('dealer.order', order_id=o.id) }}">№{{ o.id }}</a></td>
           <td class="muted">{{ o.order_date|ru_date }}</td>
           <td class="term">{% if o.client_id %}<a href="{{ url_for('admin_client_dashboard', client_id=o.client_id) }}">{{ o.client_name }}</a>{% else %}{{ o.client_name }}{% endif %}{% if o.phone %}<span class="muted dealer-phone">{{ o.phone }}</span>{% endif %}</td>
           {% if not is_goods %}<td class="muted">{{ o.items_text }}</td>{% endif %}
           <td class="amount">{{ o.total|money }}</td>
+          <td class="tuning-order-menu-cell">{{ order_menu(o.id, search_query, selected_status, edit_link=true) }}</td>
           <td>{{ status_picker(url_for('dealer.update_status', order_id=o.id), o.status, statuses, prefix='status-dealer-', next_url=request.full_path.rstrip('?'), aria='Статус заказа №' ~ o.id) }}</td>
         </tr>
         {% endfor %}
@@ -86,4 +114,42 @@
   <p class="hint">Отменённые заказы остаются в списке, но в итоговые суммы не входят.</p>
 </section>
 {% if is_goods %}{% include 'dealer/_ship_modal.html' %}{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if orders %}
+<script src="{{ url_for('static', filename='tuning-order-menu.js') }}" defer></script>
+<script>
+(function () {
+  const form = document.getElementById('dealer-bulk-form');
+  const selectAll = document.getElementById('dealer-select-all');
+  const checks = Array.from(document.querySelectorAll('input[form="dealer-bulk-form"]'));
+  const count = document.getElementById('dealer-bulk-count');
+  const submit = form.querySelector('button[type="submit"]');
+
+  function refreshSelection() {
+    const selected = checks.filter(check => check.checked).length;
+    count.textContent = selected;
+    form.hidden = submit.disabled = selected === 0;
+    selectAll.checked = selected === checks.length;
+    selectAll.indeterminate = selected > 0 && !selectAll.checked;
+    return selected;
+  }
+
+  selectAll.addEventListener('change', () => {
+    checks.forEach(check => { check.checked = selectAll.checked; });
+    refreshSelection();
+  });
+  checks.forEach(check => check.addEventListener('change', refreshSelection));
+  form.addEventListener('submit', event => {
+    const selected = refreshSelection();
+    if (!selected || !window.confirm('Безвозвратно удалить выбранные заказы вместе с записями об оплатах и документами? Выбрано ' + selected + '. Возврат денег оформляется отдельно.')) {
+      event.preventDefault();
+    }
+  });
+  window.addEventListener('pageshow', refreshSelection);
+  refreshSelection();
+})();
+</script>
+{% endif %}
 {% endblock %}

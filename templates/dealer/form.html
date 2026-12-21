@@ -1,5 +1,6 @@
 {% extends 'dealer/base.html' %}
 {% from '_status_picker.html' import status_picker %}
+{% from 'dealer/_order_menu.html' import order_menu %}
 {% block title %}{{ ('Заказ №' ~ order.id) if order else 'Новый заказ' }} — Дилерский центр{% endblock %}
 {% block heading %}{{ ('Заказ №' ~ order.id) if order else 'Новый заказ' }}{% endblock %}
 {% block content %}
@@ -15,6 +16,7 @@
     <span class="k dealer-k">Статус заказа</span>
     {{ status_picker(url_for('dealer.update_status', order_id=order.id), order.status, statuses, prefix='status-dealer-', aria='Статус заказа') }}
     <span class="hint dealer-status-hint">Нажмите на статус, чтобы выбрать другой.</span>
+    <div class="dealer-card-menu">{{ order_menu(order.id) }}</div>
   </div>
 </section>
 {% endif %}
@@ -269,18 +271,11 @@
 {% endif %}
 
 {% if events_panel %}{% include '_order_events_panel.html' %}{% endif %}
-
-<section class="panel">
-  <form action="{{ url_for('dealer.delete_order', order_id=order.id) }}" method="post"
-        onsubmit="return confirm('Удалить заказ №{{ order.id }}? Это нельзя отменить.');">
-    <button type="submit" class="btn-secondary danger">Удалить заказ</button>
-    <span class="hint">Заказ с платежами удалить нельзя — переведите его в статус «Отменён».</span>
-  </form>
-</section>
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
+{% if order %}<script src="{{ url_for('static', filename='tuning-order-menu.js') }}" defer></script>{% endif %}
 <script src="{{ url_for('static', filename='dealer-pricing.js') }}"></script>
 {% if is_goods %}
 {% if order %}{% include 'dealer/_ship_modal.html' %}{% endif %}

@@ -1,0 +1,19 @@
+{% macro order_menu(order_id, search_query='', selected_status='', edit_link=false) %}
+{% set menu_id = 'dealer-order-menu-' ~ order_id %}
+<button type="button" class="tuning-order-menu-trigger" data-order-menu-trigger
+        aria-haspopup="menu" aria-expanded="false" aria-controls="{{ menu_id }}"
+        aria-label="Действия с заказом №{{ order_id }}" title="Действия с заказом">
+  <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>
+</button>
+<div class="tuning-order-menu" id="{{ menu_id }}" role="menu" aria-label="Действия с заказом №{{ order_id }}" hidden>
+  {% if edit_link %}
+  <a href="{{ url_for('dealer.order', order_id=order_id) }}" role="menuitem" tabindex="-1">Редактировать</a>
+  {% endif %}
+  <form action="{{ url_for('dealer.delete_order', order_id=order_id) }}" method="post" role="none"
+        onsubmit="return confirm('Удалить заказ №{{ order_id }} вместе с записями об оплатах и документами? Восстановить записи нельзя. Возврат денег оформляется отдельно.');">
+    <input type="hidden" name="return_q" value="{{ search_query }}">
+    <input type="hidden" name="return_status" value="{{ selected_status }}">
+    <button type="submit" role="menuitem" tabindex="-1" class="tuning-order-menu-danger">Удалить заказ</button>
+  </form>
+</div>
+{% endmacro %}

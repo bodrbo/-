@@ -13063,19 +13063,20 @@ button.partner-open-price-save svg {
 .tuning-inbox-item[hidden] { display: none; }
 
 /* Dealer lists share the tuning workspace; goods have no equipment column. */
+.dealer-card-menu { margin-left: auto; }
+.tuning-bulk-form.dealer-bulk-form { grid-template-columns: auto auto; justify-content: start; }
 @media (min-width: 1101px) {
   .dealer-orders-page #dealer-orders-table { min-width: 0; table-layout: fixed; }
   .dealer-orders-page #dealer-orders-table th,
   .dealer-orders-page #dealer-orders-table td { padding: 10px clamp(5px, .6vw, 12px); overflow-wrap: anywhere; white-space: normal; }
   #dealer-orders-table .dealer-col-number { width: 5%; }
   #dealer-orders-table .dealer-col-date { width: 9%; }
-  #dealer-orders-table .dealer-col-client { width: 24%; }
-  #dealer-orders-table .dealer-col-items { width: 26%; }
+  #dealer-orders-table .dealer-col-select { width: 36px; }
+  #dealer-orders-table .dealer-col-actions { width: 52px; }
   #dealer-orders-table .dealer-col-status { width: 20%; }
   #dealer-orders-table .dealer-col-amount { width: 16%; }
   #dealer-orders-table.dealer-orders-goods .dealer-col-number { width: 6%; }
   #dealer-orders-table.dealer-orders-goods .dealer-col-date { width: 12%; }
-  #dealer-orders-table.dealer-orders-goods .dealer-col-client { width: 42%; }
   #dealer-orders-table.dealer-orders-goods .dealer-col-status { width: 24%; }
   .dealer-orders-page #dealer-orders-table .status-picker-form,
   .dealer-orders-page #dealer-orders-table .status-picker,

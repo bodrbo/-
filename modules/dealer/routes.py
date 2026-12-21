@@ -102,6 +102,15 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
     def list_url(order_type):
         return url_for("dealer.goods" if order_type == ORDER_TYPE_GOODS else "dealer.orders")
 
+    def filtered_list_url(order_type):
+        query = request.form.get("return_q", "").strip()[:120]
+        status = request.form.get("return_status", "").strip()
+        filters = {"q": query} if query else {}
+        if status in {item["value"] for item in STATUSES_BY_TYPE[order_type]}:
+            filters["status"] = status
+        endpoint = "dealer.goods" if order_type == ORDER_TYPE_GOODS else "dealer.orders"
+        return url_for(endpoint, **filters)
+
     def notice(kind, text):
         session["dealer_notice"] = {"type": kind, "message": text}
 
@@ -292,6 +301,8 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
     @access_required
     def order(order_id):
         db = get_db()
+        if request.method == "POST":
+            db.execute("BEGIN IMMEDIATE")
         row = repository.get_order_with_contact(db, order_id)
         if row is None:
             return redirect(url_for("dealer.orders"))
@@ -373,11 +384,14 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
     @blueprint.route("/dealer/orders/<int:order_id>/status", methods=["POST"])
     @access_required
     def update_status(order_id):
-        ok, message = services.set_status(
-            get_db(), order_id, request.form.get("status", ""),
-            warehouse_id=request.form.get("warehouse_id", type=int),
-            actor=session.get("admin_name"), after_writeoff=low_stock_check,
-        )
+        db = get_db()
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            ok, message = services.set_status(
+                db, order_id, request.form.get("status", ""),
+                warehouse_id=request.form.get("warehouse_id", type=int),
+                actor=session.get("admin_name"), after_writeoff=low_stock_check,
+            )
         notice("success" if ok else "error", message)
         target = request.form.get("next", "").strip()
         if target.startswith("/") and not target.startswith("//") and "\\" not in target and len(target) <= 600:
@@ -449,21 +463,53 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
     @access_required
     def delete_order(order_id):
         db = get_db()
-        existing = repository.get_order(db, order_id)
-        order_type = existing["order_type"] if existing is not None else ORDER_TYPE_EQUIPMENT
-        ok, message = services.delete_order(db, order_id)
-        notice("success" if ok else "error", message)
-        if ok:
-            if forget_events:
-                forget_events(db, order_id)
-                db.commit()
-            return redirect(list_url(order_type))
-        return redirect(url_for("dealer.order", order_id=order_id))
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            order = repository.get_order(db, order_id)
+            if order is not None:
+                services.delete_order(db, order_id, forget_events)
+        if order is None:
+            notice("error", "Заказ не найден.")
+            return redirect(list_url(ORDER_TYPE_EQUIPMENT))
+        notice("success", "Заказ удалён.")
+        return redirect(filtered_list_url(order["order_type"]))
+
+    @blueprint.post("/dealer/orders/bulk-delete", defaults={"order_type": ORDER_TYPE_EQUIPMENT})
+    @blueprint.post("/dealer/goods/bulk-delete", defaults={"order_type": ORDER_TYPE_GOODS})
+    @access_required
+    def bulk_delete_orders(order_type):
+        target = filtered_list_url(order_type)
+        values = request.form.getlist("order_id")
+        if not values:
+            notice("error", "Выберите хотя бы один заказ.")
+            return redirect(target)
+        if len(values) > 5000:
+            notice("error", "За один раз можно удалить не более 5000 заказов.")
+            return redirect(target)
+        order_ids = set()
+        for value in values:
+            if not (value.isascii() and value.isdecimal() and len(value) <= 19 and 0 < int(value) <= 2**63 - 1):
+                notice("error", "Список выбранных заказов повреждён. Обновите страницу.")
+                return redirect(target)
+            order_ids.add(int(value))
+        db = get_db()
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            for order_id in order_ids:
+                order = repository.get_order(db, order_id)
+                if order is None or order["order_type"] != order_type:
+                    notice("error", "Некоторые выбранные заказы уже недоступны. Обновите страницу.")
+                    return redirect(target)
+            for order_id in order_ids:
+                services.delete_order(db, order_id, forget_events)
+        notice("success", f"Удалено заказов — {len(order_ids)}.")
+        return redirect(target)
 
     @blueprint.route("/dealer/orders/<int:order_id>/tuning", methods=["POST"])
     @access_required
     def make_tuning_order(order_id):
         db = get_db()
+        db.execute("BEGIN IMMEDIATE")
         row = repository.get_order_with_contact(db, order_id)
         if row is None or create_tuning_order is None or row["order_type"] != ORDER_TYPE_EQUIPMENT:
             return redirect(url_for("dealer.orders"))

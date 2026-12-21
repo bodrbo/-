@@ -1381,7 +1381,7 @@ def update_task(db, task_id, form, hooks):
     return True, ("Задача сохранена. " + " ".join(notes)).strip() + _roster_note(employee_name, added_days)
 
 
-def delete_task(db, task_id, revoke_order_assignment):
+def delete_task(db, task_id, revoke_order_assignment, *, commit=True):
     """Removes a task from the schedule. An order task is revoked from its
     employee exactly as on the order board (its payout is deleted and they
     are told; refused when materials were written off against it); a free
@@ -1396,7 +1396,7 @@ def delete_task(db, task_id, revoke_order_assignment):
             "Задача уже оплачена — сначала удалите выплату на странице «Зарплаты», затем саму задачу."
         )
     repository.delete_task_reminders(db, task_id)
-    repository.delete_task(db, task_id)
+    repository.delete_task(db, task_id, commit=commit)
     return True, f"Задача «{task['title']}» удалена."
 
 

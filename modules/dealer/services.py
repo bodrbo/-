@@ -497,13 +497,16 @@ def add_payment(db, order_id, raw_amount, payment_type, raw_date, note, punch_re
         paid_at = f"{day} 12:00"
     else:
         paid_at = stamp
-    payment_id = db.execute(
+    inserted = db.execute(
         "INSERT INTO dealer_payments (order_id, amount, paid_at, payment_type, note, created_at, "
-        "is_correction, no_receipt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (order_id, round(amount, 2), paid_at, payment_type, (note or "").strip()[:300], stamp,
-         1 if is_correction else 0, 0 if punch_receipt else 1),
-    ).lastrowid
+        "is_correction, no_receipt) SELECT id, ?, ?, ?, ?, ?, ?, ? FROM dealer_orders WHERE id = ?",
+        (round(amount, 2), paid_at, payment_type, (note or "").strip()[:300], stamp,
+         1 if is_correction else 0, 0 if punch_receipt else 1, order_id),
+    )
     db.commit()
+    if not inserted.rowcount:
+        return False, "Заказ не найден."
+    payment_id = inserted.lastrowid
     if not punch_receipt:
         return True, "Платёж записан без чека."
     if receipts is None or not receipts.configured():
@@ -526,8 +529,10 @@ def check_receipt(db, order_id, payment_id, receipts):
         return False, "Касса (МодульКасса) не подключена."
     receipts.check(db, receipt)
     db.commit()
-    state = repository.latest_receipt(db, payment_id)["status"]
-    return True, f"Статус чека обновлён: {state}."
+    updated = repository.latest_receipt(db, payment_id)
+    if updated is None:
+        return False, "По этому платежу чека нет."
+    return True, f"Статус чека обновлён: {updated['status']}."
 
 
 def retry_receipt(db, order_id, payment_id, receipts):
@@ -557,19 +562,22 @@ def delete_payment(db, order_id, payment_id):
     db.commit()
 
 
-def delete_order(db, order_id):
-    """(ok, message). An order with payments is cancelled, not deleted."""
-    if repository.get_order(db, order_id) is None:
-        return False, "Заказ не найден."
-    if repository.paid_amount(db, order_id):
-        return False, "По заказу есть платежи — удалить его нельзя, переведите в статус «Отменён»."
-    shipping.release(db, order_id)       # an order shipped and never paid gives its goods back
+def delete_order(db, order_id, forget_events=None):
+    """Remove an existing order and its records in the caller's transaction."""
+    shipping.release(db, order_id)
+    if forget_events:
+        forget_events(db, order_id)
+    db.execute(
+        "DELETE FROM dealer_modulkassa_receipts WHERE payment_id IN "
+        "(SELECT id FROM dealer_payments WHERE order_id = ?)", (order_id,),
+    )
+    db.execute("DELETE FROM dealer_payments WHERE order_id = ?", (order_id,))
     db.execute("DELETE FROM dealer_supply_contracts WHERE order_id = ?", (order_id,))
     db.execute("DELETE FROM dealer_request_photos WHERE order_id = ?", (order_id,))
     db.execute("DELETE FROM dealer_order_items WHERE order_id = ?", (order_id,))
+    db.execute("UPDATE tuning_orders SET dealer_order_id = NULL WHERE dealer_order_id = ?", (order_id,))
+    # Keep the integration request keys so a repeated delivery cannot recreate the order.
     db.execute("DELETE FROM dealer_orders WHERE id = ?", (order_id,))
-    db.commit()
-    return True, "Заказ удалён."
 
 
 def add_to_price_list(db, form, known_profiles, create_profile):

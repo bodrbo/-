@@ -6531,7 +6531,7 @@ app.register_blueprint(
         tuning_order_url=lambda tuning_order_id: url_for("edit_tuning_order", order_id=tuning_order_id),
         events_panel=lambda db, order_id: _order_events_panel(db, "dealer", order_id),
         forget_events=lambda db, order_id: forget_order_events(
-            db, "dealer", order_id, lambda task_id: _delete_visit_schedule_task(db, task_id)
+            db, "dealer", order_id, lambda task_id: _delete_visit_schedule_task(db, task_id, commit=False)
         ),
     )
 )
@@ -6768,7 +6768,8 @@ def _create_event_schedule_task(db, executor, title, comment, day, start, hours,
     if len(message) > TASK_REMINDER_MESSAGE_MAX_LENGTH:
         return False, f"Текст напоминания слишком длинный (максимум {TASK_REMINDER_MESSAGE_MAX_LENGTH} символов).", None
     ok, task_message, task_id = tuning_schedule_services.create_free_task(
-        db, executor, title, "", comment, [(day, start, str(hours))], order_id=tuning_order_id, unpaid=True,
+        db, executor, title, "", comment, [(day, start, str(hours))],
+        order_id=tuning_order_id, unpaid=True, commit=False,
     )
     if not ok:
         return False, task_message, None
@@ -6796,8 +6797,10 @@ def _reminder_recipient_name(db, employee_id, admin_id):
     return row["name"] if row else "получателю"
 
 
-def _delete_visit_schedule_task(db, task_id):
-    return tuning_schedule_services.delete_task(db, task_id, lambda *_args: (False, "Задача привязана к заказу."))
+def _delete_visit_schedule_task(db, task_id, *, commit=True):
+    return tuning_schedule_services.delete_task(
+        db, task_id, lambda *_args: (False, "Задача привязана к заказу."), commit=commit,
+    )
 
 
 app.register_blueprint(
@@ -7995,33 +7998,32 @@ def _modulkassa_post_document(
     }
     if correction_date:
         body["correctionInfo"] = _modulkassa_correction_info(correction_date)
+
+    def store_result(status, failure_message=None):
+        insert = f"INSERT INTO {table} (payment_id, doc_id, status, failure_message, created_at, updated_at) "
+        values = (payment_id, doc_id, status, failure_message, now, now)
+        if table == "dealer_modulkassa_receipts":
+            # The order may have been deleted while the cash desk was responding.
+            db.execute(
+                insert + "SELECT id, ?, ?, ?, ?, ? FROM dealer_payments WHERE id = ?",
+                (*values[1:], payment_id),
+            )
+        else:
+            db.execute(insert + "VALUES (?, ?, ?, ?, ?, ?)", values)
+        db.commit()
+
     try:
         resp = requests.post(
             f"{MODULKASSA_BASE_URL}/v2/doc", json=body,
             auth=(MODULKASSA_USERNAME, MODULKASSA_PASSWORD), timeout=15,
         )
     except requests.RequestException as e:
-        db.execute(
-            f"INSERT INTO {table} (payment_id, doc_id, status, failure_message, created_at, updated_at) "
-            "VALUES (?, ?, 'failed', ?, ?, ?)",
-            (payment_id, doc_id, str(e), now, now),
-        )
-        db.commit()
+        store_result("failed", str(e))
         return
     if resp.ok:
-        status = (resp.json().get("status") or "queued").lower()
-        db.execute(
-            f"INSERT INTO {table} (payment_id, doc_id, status, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (payment_id, doc_id, status, now, now),
-        )
+        store_result((resp.json().get("status") or "queued").lower())
     else:
-        db.execute(
-            f"INSERT INTO {table} (payment_id, doc_id, status, failure_message, created_at, updated_at) "
-            "VALUES (?, ?, 'failed', ?, ?, ?)",
-            (payment_id, doc_id, f"HTTP {resp.status_code}: {resp.text[:300]}", now, now),
-        )
-    db.commit()
+        store_result("failed", f"HTTP {resp.status_code}: {resp.text[:300]}")
 
 
 # Statuses ModulKassa returns (see /v1/doc/<id>/status) — QUEUED and

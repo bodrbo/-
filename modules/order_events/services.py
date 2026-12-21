@@ -95,7 +95,7 @@ def add_manual_event(db, order_kind, order_id, form, author_admin_id, context, m
     task_id = None
     message = "Событие добавлено."
     if data["kind"] == "visit" and data["host_employee"]:
-        ok, task_message, task_id = _schedule_visit(db, data, context, make_visit_task)
+        ok, task_message, task_id = _schedule_visit(db, data, context, make_visit_task, commit=False)
         if not ok:
             return False, task_message
         message = "Визит добавлен, в расписании тюнинга создана задача для " + data["host_employee"] + "."

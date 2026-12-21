@@ -261,7 +261,8 @@ class DealerGoodsTests(unittest.TestCase):
         page = self.client.get(f"/dealer/goods").get_data(as_text=True)
         self.assertIn("Подтвержден и оплачен", page)
         response = self.client.post(f"/dealer/orders/{order_id}/delete")
-        self.assertEqual(response.headers["Location"], f"/dealer/orders/{order_id}")   # a paid order stays
+        self.assertEqual(response.headers["Location"], "/dealer/goods")
+        self.assertIsNone(self.order())
 
     def test_a_goods_order_is_deleted_back_to_the_goods_list(self):
         self.create()
