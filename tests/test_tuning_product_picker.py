@@ -95,3 +95,21 @@ class TuningProductPickerTests(_Fixture, unittest.TestCase):
         finally:
             with appmod.app.app_context():
                 db=appmod.get_db();db.executemany('DELETE FROM supply_products WHERE id=?',[(i,) for i in extra]);db.commit()
+
+    def test_picker_stylesheet_is_css_and_loaded_in_document_head(self):
+        from html.parser import HTMLParser
+        class HeadStyles(HTMLParser):
+            def __init__(self):super().__init__();self.in_head=False;self.styles=[]
+            def handle_starttag(self,tag,attrs):
+                if tag=='head':self.in_head=True
+                if tag=='link' and self.in_head:self.styles.append(dict(attrs).get('href',''))
+            def handle_endtag(self,tag):
+                if tag=='head':self.in_head=False
+        parser=HeadStyles();parser.feed(self.page())
+        stylesheet=next(url for url in parser.styles if 'tuning-product-picker.css' in url)
+        response=self.client.get(stylesheet)
+        self.assertEqual(response.mimetype,'text/css')
+        css=response.get_data(as_text=True)
+        self.assertTrue(css.lstrip().startswith('.catalog-picker'))
+        self.assertNotRegex(css,r'\bfunction\s*[\w(]')
+        self.assertNotEqual(css,self.client.get('/static/tuning-product-picker.js').get_data(as_text=True))
