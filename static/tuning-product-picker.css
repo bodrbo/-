@@ -33,3 +33,5 @@
  .catalog-picker-row>strong{grid-column:1}
  .catalog-picker-row>.catalog-picker-quantity,.catalog-picker-row>button{grid-column:2;grid-row:3}
 }
+
+.catalog-picker #catalog-picker-filter-state { min-width: 0; overflow-wrap: anywhere; }

@@ -22,10 +22,19 @@ function controls(product){
  group.append(minus,input,plus);return group;
 }
 function word(count){return count%10===1&&count%100!==11?'товар':count%10>=2&&count%10<=4&&(count%100<12||count%100>14)?'товара':'товаров';}
-function filterState(){var count=['category','warehouse','price-min','price-max','sort'].filter(function(id){return !!byId(id).value;}).length+Number(byId('stock').checked)+Number(byId('packages').checked);byId('filter-count').textContent=count;byId('filter-count').hidden=!count;byId('filter-state').textContent=count?'Применены':'Категория, склад и цена';}
+function filterState(){var count=['category','warehouse','price-min','price-max','sort'].filter(function(id){return !!byId(id).value;}).length+Number(byId('stock').checked)+Number(byId('packages').checked);byId('filter-count').textContent=count;byId('filter-count').hidden=!count;byId('filter-state').textContent=byId('warehouse').value ? 'Склад: '+byId('warehouse').selectedOptions[0].textContent : count?'Применены':'Категория, склад и цена';}
+function availability(product) {
+ var hasWarehouse = product.warehouse_stock !== undefined;
+ var total = product.stock > 0 ? product.stock + ' ' + product.unit_label : 'Нет в наличии';
+ var node = el('div', hasWarehouse && product.stock > 0 ? 'Всего: ' + total : total, 'catalog-picker-availability');
+ if (hasWarehouse) {
+   node.append(el('small', 'На выбранном складе: ' + product.warehouse_stock + ' ' + product.unit_label));
+ }
+ return node;
+}
 function render(){
  var list=byId('list');list.replaceChildren();products.forEach(function(product){
- var row=el('div',undefined,'catalog-picker-row'+(selected.has(product.id)?' is-selected':''));var info=el('div',undefined,'catalog-picker-product');info.append(photoButton(product),el('strong',product.name),el('small',[product.sku,product.supplier].filter(Boolean).join(' · ')||'Без артикула'));row.append(info,el('span',product.stock>0?product.stock+' '+product.unit_label:'Нет в наличии','catalog-picker-availability'),el('strong',money(product.sale_price)));
+ var row=el('div',undefined,'catalog-picker-row'+(selected.has(product.id)?' is-selected':''));var info=el('div',undefined,'catalog-picker-product');info.append(photoButton(product),el('strong',product.name),el('small',[product.sku,product.supplier].filter(Boolean).join(' · ')||'Без артикула'));row.append(info,availability(product),el('strong',money(product.sale_price)));
  if(selected.has(product.id))row.append(controls(product));else{var add=el('button','+ Выбрать','btn-secondary');add.type='button';add.addEventListener('click',function(){if(selected.size>=100){error('Можно выбрать не больше 100 товаров.');return;}selected.set(product.id,{product:product,quantity:1});render();});row.append(add);}list.append(row);
  });
  var basket=byId('basket');basket.replaceChildren();var total=0;selected.forEach(function(item,id){var row=el('div',undefined,'catalog-picker-basket-row'),info=el('div');info.append(el('strong',item.product.name),el('small',item.quantity+' × '+money(item.product.sale_price)));var remove=el('button','×','icon-btn');remove.type='button';remove.setAttribute('aria-label','Убрать '+item.product.name);remove.addEventListener('click',function(){selected.delete(id);render();});row.append(info,photoButton(item.product),controls(item.product),remove);basket.append(row);total+=item.quantity*Number(item.product.sale_price);});

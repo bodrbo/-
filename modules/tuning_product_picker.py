@@ -43,11 +43,22 @@ def create_blueprint(get_db, staff_required, recompute, units):
             params.append('%'+word.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%')
         if category:
             where.append('p.category_id IN (WITH RECURSIVE tree(id) AS (SELECT id FROM supply_categories WHERE id=? UNION SELECT c.id FROM supply_categories c JOIN tree t ON c.parent_id=t.id) SELECT id FROM tree)');params.append(category)
-        stock='COALESCE((SELECT SUM(s.quantity) FROM supply_stock s WHERE s.product_id=p.id'+(' AND s.warehouse_id=?' if warehouse else '')+'),0)'
-        stock_params=[warehouse] if warehouse else []
-        if request.args.get('in_stock')=='1':where.append(stock+'>0');params+=stock_params
-        clause=' WHERE '+' AND '.join(where) if where else ''
-        rows=db.execute('SELECT p.id,p.name,p.sku,p.supplier,p.sale_price,p.cost_unit,p.photo_filename,p.external_photo_url,'+stock+' AS stock FROM supply_products p'+clause+' ORDER BY '+order_sql+' LIMIT 61 OFFSET ?',stock_params+params+[offset]).fetchall()
+        total_stock = "COALESCE((SELECT SUM(s.quantity) FROM supply_stock s WHERE s.product_id=p.id),0)"
+        warehouse_stock = "COALESCE((SELECT SUM(s.quantity) FROM supply_stock s WHERE s.product_id=p.id AND s.warehouse_id=?),0)"
+        stock_columns = total_stock + " AS stock"
+        stock_params = []
+        if warehouse:
+            stock_columns += ", " + warehouse_stock + " AS warehouse_stock"
+            stock_params.append(warehouse)
+        if request.args.get('in_stock') == '1':
+            where.append((warehouse_stock if warehouse else total_stock) + '>0')
+            params.extend(stock_params)
+        clause = ' WHERE ' + ' AND '.join(where) if where else ''
+        rows = db.execute(
+            'SELECT p.id,p.name,p.sku,p.supplier,p.sale_price,p.cost_unit,p.photo_filename,p.external_photo_url,'
+            + stock_columns + ' FROM supply_products p' + clause + ' ORDER BY ' + order_sql + ' LIMIT 61 OFFSET ?',
+            stock_params + params + [offset],
+        ).fetchall()
         result=[dict(row) for row in rows[:60]]
         labels={unit['value']:unit['label'] for unit in units}
         for product in result:
