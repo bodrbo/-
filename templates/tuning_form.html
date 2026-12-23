@@ -1132,6 +1132,19 @@
           <span class="field-context">Дата принятия заказа, а не добавления в систему</span>
         </div>
         <div class="field field-narrow">
+          {% set stored_currency = edit_order.currency if edit_order else 'RUB' %}
+          {% set currency = form_values.get('currency', stored_currency) if form_values else stored_currency %}
+          <label for="tuning-currency">Валюта для клиента</label>
+          <select id="tuning-currency" name="currency">
+            <option value="RUB" {{ 'selected' if currency == 'RUB' }}>Рубли (₽)</option>
+            <option value="KZT" {{ 'selected' if currency == 'KZT' }}>Тенге (₸)</option>
+          </select>
+          <span class="field-context">Цены и себестоимость вводятся в рублях.</span>
+          {% if edit_order and stored_currency == 'KZT' and edit_order.rub_per_kzt %}
+          <span class="field-context">Курс от {{ edit_order.exchange_rate_date|ru_date }}: 1 ₸ = {{ edit_order.rub_per_kzt }} ₽</span>
+          {% endif %}
+        </div>
+        <div class="field field-narrow">
           <label for="deadline_date">Срок исполнения</label>
           <input type="date" id="deadline_date" name="deadline_date"
                  value="{{ form_values.deadline_date if form_values and form_values.deadline_date else '' }}">

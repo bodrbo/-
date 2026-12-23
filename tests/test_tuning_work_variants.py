@@ -1,9 +1,12 @@
 import json
 import re
+from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import mock
 from support import application_module as m
 import test_tuning_order_without_works as fixture
-from modules import tuning_work_variants as variants
+from modules import currency_rates, tuning_work_variants as variants
 
 
 class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
@@ -16,12 +19,13 @@ class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
         data.add('selected_variant[]', str(selected))
         return data
 
-    def client_quote(self, *, status='estimate', suffix='V'):
+    def client_quote(self, *, status='estimate', suffix='V', currency='RUB'):
         data = self.variant_form(suffix=suffix)
         data.add('item_discount_value[]', '10')
         data.add('item_discount_type[]', 'percent')
         data['discount_value'] = '20'
-        self.client.post('/tuning/add', data=data)
+        data['currency'] = currency
+        self.assertEqual(self.client.post('/tuning/add', data=data).status_code, 302)
         order = self.order(suffix)
         with m.app.app_context():
             db = m.get_db()
@@ -76,6 +80,74 @@ class WorkVariantTests(fixture.TuningOrderWithoutWorksTests):
         http.post(item_url + '/variant', data={'variant_revision': revision, 'variant_index': 0})
         item = self.items(order['id'])[0]
         self.assertEqual((item['status'], item['selected_variant'], self.order('V')['total']), ('approved', 1, 504))
+
+    def test_tenge_quote_updates_in_the_cabinet_and_guards_against_a_stale_price(self):
+        with TemporaryDirectory() as directory, mock.patch.object(m, 'DB_PATH', str(Path(directory) / 'tuning.db')):
+            m.init_db()
+            self.check_tenge_quote()
+
+    def check_tenge_quote(self):
+        with mock.patch.object(currency_rates, 'get_kzt_rate', return_value=(Decimal('0.2'), '2026-12-22')) as get_quote:
+            page_url, item = self.client_quote(currency='KZT')
+        get_quote.assert_called_once_with()
+        other_url, _ = self.client_quote(suffix='other')
+        order = self.order('V')
+        terms = {'type': 'schedule', 'payments': [{'date': '2026-12-24', 'amount': '123.45'}]}
+        with m.app.app_context():
+            db = m.get_db()
+            db.execute(
+                "UPDATE tuning_orders SET payment_terms_json=? WHERE id=?",
+                (json.dumps(terms), order['id']),
+            )
+            db.execute(
+                "INSERT INTO tuning_order_products (order_id, product_id, product_name, quantity, unit_price, "
+                "cost_price, unit, list_price, discount_type, discount_value, created_at) "
+                "VALUES (?, 0, 'Крепёж', 2, 60, 2, 'piece', 70, 'amount', 10, '2026-12-22')",
+                (order['id'],),
+            )
+            db.execute(
+                "INSERT INTO tuning_payments (order_id, amount, paid_at, created_at) "
+                "VALUES (?, 40, '2026-12-22', '2026-12-22')",
+                (order['id'],),
+            )
+            m._recompute_order_totals(db, order['id'])
+            db.commit()
+
+        http = m.app.test_client()
+        suffix = f"/item/{item['id']}"
+        with mock.patch.object(currency_rates, 'get_kzt_rate', side_effect=AssertionError('Use the saved rate')):
+            page = http.get(page_url).get_data(as_text=True)
+            request_data = {'variant_revision': self.quote_revision(page), 'variant_index': 1, 'price': 1}
+            self.assertEqual(http.post(other_url + suffix + '/variant', data=request_data).status_code, 404)
+            self.assertEqual(self.items(order['id'])[0]['selected_variant'], 0)
+            changed = http.post(page_url + suffix + '/variant', data=request_data, follow_redirects=True)
+            self.assertEqual(changed.status_code, 200)
+        self.assertIn('К доплате 1 360,00 ₸', page)
+        self.assertIn('617,25 ₸', page)
+        self.assertNotIn('Себестоимость', page)
+        self.assertNotIn('cost_price', page)
+
+        changed_html = changed.get_data(as_text=True)
+        self.assertIn('<summary>Премиум</summary>', changed_html)
+        self.assertIn('3 150,00 ₸', changed_html)
+        self.assertIn('К доплате 2 800,00 ₸', changed_html)
+        self.assertIn('<span class="v">3 000,00 ₸</span>', changed_html)
+        self.assertIn('−50,00 ₸', changed_html)
+        self.assertEqual(self.order('V')['total'], 600)
+        self.assertEqual(self.items(order['id'])[0]['price'], 630)
+        admin = self.client.get(f"/admin/clients/{order['client_id']}/cabinet").get_data(as_text=True)
+        self.assertIn('К доплате 560 ₽', admin)
+        self.assertNotIn('2 800,00 ₸', admin)
+
+        with m.app.app_context():
+            db = m.get_db()
+            db.execute("UPDATE tuning_orders SET rub_per_kzt='0.25' WHERE id=?", (order['id'],))
+            db.commit()
+        stale = http.post(page_url + suffix + '/approve', data={
+            'variant_revision': self.quote_revision(changed_html), 'variant_index': 1,
+        }, follow_redirects=True)
+        self.assertIn('Условия работы изменились', stale.get_data(as_text=True))
+        self.assertEqual(self.items(order['id'])[0]['status'], 'pending')
 
     def test_variant_changes_require_ownership_and_an_active_quote(self):
         page_url, item = self.client_quote()

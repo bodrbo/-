@@ -195,7 +195,7 @@ from modules.db_backup import (
     maybe_start_background as start_due_db_backup,
 )
 from modules.settings import repository as settings_repository
-from modules import tuning_payment_terms
+from modules import tuning_order_currency, tuning_payment_terms
 from modules import tuning_hull_templates, tuning_work_variants
 from modules.ai_assistant import (
     create_blueprint as create_ai_assistant_blueprint,
@@ -349,7 +349,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-23-dealer-order-currency"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-23-tuning-order-currency"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -2698,6 +2698,7 @@ def init_db(db_path=None, include_bootstrap_data=True):
         )
         """
     )
+    tuning_order_currency.init_schema(conn)
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS tuning_boat_profiles (
@@ -12951,6 +12952,11 @@ def add_tuning_order():
         )
         if own_error:
             errors = [own_error]
+    if not errors:
+        try:
+            currency_values = tuning_order_currency.resolve_currency(request.form)
+        except ValueError as error:
+            errors.append(str(error))
     if errors:
         return render_template(
             "tuning_form.html", edit_order=None, errors=errors, form_values=request.form,
@@ -12986,6 +12992,7 @@ def add_tuning_order():
          data["order_date"], data["deadline_date"], data["acceptance_date"], now, now),
     )
     order_id = cur.lastrowid
+    tuning_order_currency.save_currency(db, order_id, currency_values)
     _replace_tuning_order_motors(
         db, order_id, data["equipment_type"], data["boat_motors"], now
     )
@@ -13080,6 +13087,10 @@ def copy_tuning_order(order_id):
         ),
     )
     copied_order_id = cursor.lastrowid
+    tuning_order_currency.save_currency(
+        db, copied_order_id,
+        (source_order["currency"], source_order["rub_per_kzt"], source_order["exchange_rate_date"]),
+    )
     # the equipment is still the one bought from us
     db.execute(
         "UPDATE tuning_orders SET dealer_order_id = ? WHERE id = ?",
@@ -13823,6 +13834,11 @@ def edit_tuning_order(order_id):
         )
         if own_error:
             errors = [own_error]
+    if not errors:
+        try:
+            currency_values = tuning_order_currency.resolve_currency(request.form, order)
+        except ValueError as error:
+            errors.append(str(error))
     if errors:
         return render_order_form(errors=errors, submitted_form=request.form), 400
 
@@ -13845,6 +13861,7 @@ def edit_tuning_order(order_id):
          data["subtotal"], data["total"], data["order_date"], data["deadline_date"],
          data["acceptance_date"], now, order_id),
     )
+    tuning_order_currency.save_currency(db, order_id, currency_values)
     _replace_tuning_order_motors(
         db, order_id, data["equipment_type"], data["boat_motors"], now
     )
@@ -16903,11 +16920,17 @@ def _client_dealer_orders(db, client_id, with_payments):
     return result
 
 
-def _client_work_variant_offer(item):
+def _client_work_variant_offer(item, order=None):
     offer = tuning_work_variants.public_variants(item)
     if not offer["variants"]:
         return None
-    revision = json.dumps([item["id"], item["work_name"], offer], sort_keys=True)
+    revision_fields = [item["id"], item["work_name"], offer]
+    if (
+        order is not None and "currency" in order.keys()
+        and order["currency"] == "KZT" and order["rub_per_kzt"]
+    ):
+        revision_fields.extend((order["currency"], order["rub_per_kzt"]))
+    revision = json.dumps(revision_fields, sort_keys=True)
     offer["revision"] = hashlib.sha256(revision.encode()).hexdigest()
     return offer
 
@@ -16991,9 +17014,7 @@ def _render_client_dashboard(
     if is_admin_view:
         order_columns += ", sale_channel, updated_at, source_ref"
     if not is_staff_view and not is_tuning_partner:
-        currency_columns = ("currency", "rub_per_kzt", "exchange_rate_date")
-        if set(currency_columns) <= {row[1] for row in db.execute("PRAGMA table_info(tuning_orders)")}:
-            order_columns += ", " + ", ".join(currency_columns)
+        order_columns += ", currency, rub_per_kzt, exchange_rate_date"
     order_rows = []
     if not (is_manager_view and client_section == EXCURSION_SEGMENT):
         if is_tuning_partner:
@@ -17052,7 +17073,7 @@ def _render_client_dashboard(
             item = dict(row)
             if item.pop("variants_json", None) not in (None, "", "[]"):
                 try:
-                    item["variant_offer"] = _client_work_variant_offer(row)
+                    item["variant_offer"] = _client_work_variant_offer(row, o)
                 except ValueError:
                     item["variant_unavailable"] = True
             item.pop("selected_variant", None)
@@ -17954,7 +17975,7 @@ def _client_update_work_item(token, item_id, *, approve):
             "SELECT toi.id, toi.order_id, toi.status, toi.price_pending, toi.work_name, "
             "toi.variants_json, toi.selected_variant, toi.discount_type, toi.discount_value, "
             "o.status AS order_status, o.source, o.client_name, o.equipment_type, o.boat_model, "
-            "o.boat_registration_number, o.motor_model, o.motor_serial_number "
+            "o.boat_registration_number, o.motor_model, o.motor_serial_number, o.currency, o.rub_per_kzt "
             "FROM tuning_order_items toi JOIN tuning_orders o ON o.id = toi.order_id "
             "WHERE toi.id = ? AND o.client_id = ?",
             (item_id, client["id"]),
@@ -17972,18 +17993,19 @@ def _client_update_work_item(token, item_id, *, approve):
         if has_variants or not approve or request.form.get("variant_revision"):
             membership = (
                 _client_segment_profile(db, client["id"], TUNING_SEGMENT)
-                if item["source"] == SUBCONTRACT_REQUEST_SOURCE else None
+                if item["currency"] == "KZT" or item["source"] == SUBCONTRACT_REQUEST_SOURCE else None
             )
+            is_partner = membership and membership["relationship_type"] == CLIENT_RELATIONSHIP_PARTNER
             error = "Условия работы изменились. Проверьте вариант и его цену."
             try:
-                offer = _client_work_variant_offer(item)
+                offer = _client_work_variant_offer(item, None if is_partner else item)
             except ValueError:
                 offer = None
             index = request.form.get("variant_index", type=int)
             if (
                 item["status"] != "pending" or item["price_pending"]
                 or item["order_status"] not in TUNING_ACTIVE_TOTAL_STATUSES
-                or (membership and membership["relationship_type"] == CLIENT_RELATIONSHIP_PARTNER)
+                or (item["source"] == SUBCONTRACT_REQUEST_SOURCE and is_partner)
             ):
                 error = "Эту работу уже нельзя изменить или согласовать."
             elif (
