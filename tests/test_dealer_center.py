@@ -3,10 +3,13 @@ import json
 import re
 import sqlite3
 import unittest
+from decimal import Decimal
+from unittest.mock import patch
 
 from werkzeug.datastructures import MultiDict
 
 from support import application_module
+from modules import currency_rates
 
 CLIENT = "Дилерский Покупатель"
 BOAT = "Дилерская лодка Тест"
@@ -123,6 +126,54 @@ class DealerCenterTests(unittest.TestCase):
         self.assertIsNone(catalog[MOTOR]["price"])
 
     # ---- creating and editing
+
+    def test_tenge_order_keeps_ruble_amounts_and_shows_fixed_rate_in_cabinet(self):
+        items = [("boat", self.boat_id, BOAT, "", "1", "200")]
+        with patch.object(currency_rates, "get_kzt_rate", return_value=(Decimal("0.2"), "2026-12-22")) as get_quote:
+            response = self.create(items=items, currency="KZT")
+        self.assertEqual(response.status_code, 302)
+        get_quote.assert_called_once_with()
+        order = self.order()
+        order_id = order["id"]
+        self.assertEqual((order["currency"], order["rub_per_kzt"], order["exchange_rate_date"], order["total"]),
+                         ("KZT", "0.2", "2026-12-22", 200))
+        with patch.object(currency_rates, "get_kzt_rate", side_effect=AssertionError("unexpected new rate")):
+            self.assertEqual(self.client.post(f"/dealer/orders/{order_id}", data=self.form(
+                items=items, currency="KZT", discount_type="amount", discount_value="20",
+            )).status_code, 302)
+        self.pay(order_id, amount="30")
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            token = db.execute("SELECT token FROM clients WHERE id = ?", (order["client_id"],)).fetchone()["token"]
+            values = application_module._client_dealer_orders(db, order["client_id"], False)[0]
+            self.assertEqual(values["total"], 180)
+            self.assertEqual(values["paid_amount"], 30)
+            self.assertEqual(values["display_amounts"], {
+                "total": Decimal("900.00"), "paid_amount": Decimal("150.00"),
+                "remaining": Decimal("750.00"), "discount_amount": Decimal("100.00"),
+            })
+            self.assertEqual(values["items"][0]["display_price"], Decimal("1000.00"))
+        detail = self.client.get(f"/dealer/orders/{order_id}").get_data(as_text=True)
+        self.assertIn("900,00 ₸", detail)
+        cabinet = application_module.app.test_client().get(f"/client/{token}").get_data(as_text=True)
+        self.assertIn("900,00 ₸", cabinet)
+        self.assertIn("К доплате 750,00 ₸", cabinet)
+        self.assertIn("Цена, ₸", cabinet)
+        self.assertEqual(self.client.post(f"/dealer/orders/{order_id}", data=self.form(
+            items=items, currency="RUB",
+        )).status_code, 302)
+        self.assertIsNone(self.order(order_id)["rub_per_kzt"])
+
+    def test_unavailable_rate_keeps_the_existing_ruble_order(self):
+        self.create()
+        order = self.order()
+        with patch.object(currency_rates, "get_kzt_rate", side_effect=currency_rates.RateUnavailable("Курс недоступен.")):
+            response = self.client.post(f"/dealer/orders/{order['id']}", data=self.form(currency="KZT"))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Курс недоступен.", response.get_data(as_text=True))
+        saved = self.order(order["id"])
+        self.assertEqual(saved["currency"], "RUB")
+        self.assertEqual(saved["total"], order["total"])
 
     def test_an_order_is_created_with_its_lines_and_totals(self):
         response = self.create(items=[

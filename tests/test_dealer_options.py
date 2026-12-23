@@ -285,6 +285,27 @@ class DealerOptionsTests(unittest.TestCase):
         self.assertEqual((data[0]['base_price'], data[0]['discount_value'], data[0]['options']),
                          (100000, 10, snapshots))
 
+        self.assertEqual(self.fixture.pay(order['id'], amount='20000,45').status_code, 302)
+        token = self.rows('SELECT token FROM clients WHERE id = ?', (order['client_id'],))[0]['token']
+        cabinet = a.app.test_client().get(f'/client/{token}').get_data(as_text=True)
+        card = cabinet.split(f'id="dealer-order-{order["id"]}"', 1)[1].split('</details>', 1)[0]
+        self.assertEqual(card.count('data-dealer-option='), 2)
+        for before, discount, after in (
+            ('100\u00a0000', '10%', '90\u00a0000'),
+            ('25\u00a0000', '2\u00a0500 ₽', '22\u00a0500'),
+            ('10\u00a0000', '50%', '5\u00a0000'),
+        ):
+            with self.subTest(discount=discount):
+                self.assertRegex(card, (
+                    rf'Цена до скидки">{before} ₽</s>\s*'
+                    rf'<span class="work-discount-badge">Скидка {discount}</span>\s*'
+                    rf'<strong>{after} ₽</strong>'
+                ))
+        self.assertIn('С опциями: 117\u00a0500 ₽', card)
+        self.assertIn('Скидка на заказ</span><strong class="work-discount-total">−11\u00a0750 ₽', card)
+        self.assertIn('Общая сумма</span><strong>223\u00a0250 ₽', card)
+        self.assertIn('К доплате 203\u00a0249,55 ₽', card)
+
         with a.app.app_context():
             db = a.get_db()
             db.execute("UPDATE dealer_boat_options SET price=40000 WHERE id=?", (canopy['id'],))

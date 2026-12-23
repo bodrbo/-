@@ -371,20 +371,21 @@ def save_order(db, order_id, data, client_id, actor=None, after_writeoff=None):
     if order_id is None:
         order_id = db.execute(
             "INSERT INTO dealer_orders (client_id, client_name, phone, status, order_date, deadline_date, "
-            "discount_type, discount_value, subtotal, total, comment, order_type, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "discount_type, discount_value, subtotal, total, comment, order_type, created_at, updated_at, "
+            "currency, rub_per_kzt, exchange_rate_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (client_id, data["client_name"], data["phone"], DEFAULT_STATUS, data["order_date"],
              data["deadline_date"], data["discount_type"], data["discount_value"], data["subtotal"],
-             data["total"], data["comment"], data["order_type"], stamp, stamp),
+             data["total"], data["comment"], data["order_type"], stamp, stamp,
+             data["currency"], data["rub_per_kzt"], data["exchange_rate_date"]),
         ).lastrowid
     else:
         db.execute(
             "UPDATE dealer_orders SET client_id = ?, client_name = ?, phone = ?, order_date = ?, "
             "deadline_date = ?, discount_type = ?, discount_value = ?, subtotal = ?, total = ?, "
-            "comment = ?, updated_at = ? WHERE id = ?",
+            "comment = ?, updated_at = ?, currency = ?, rub_per_kzt = ?, exchange_rate_date = ? WHERE id = ?",
             (client_id, data["client_name"], data["phone"], data["order_date"], data["deadline_date"],
              data["discount_type"], data["discount_value"], data["subtotal"], data["total"],
-             data["comment"], stamp, order_id),
+             data["comment"], stamp, data["currency"], data["rub_per_kzt"], data["exchange_rate_date"], order_id),
         )
         db.execute("DELETE FROM dealer_order_items WHERE order_id = ?", (order_id,))
     insert_items(db, order_id, data["items"])

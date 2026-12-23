@@ -7,6 +7,16 @@
 {% macro cabinet_money(value) -%}
   {{ value|money(2 if value|round(2) != value|round else 0) }}
 {%- endmacro %}
+{% macro order_money(rubles, display_value, symbol, decimals=none, show_ruble_symbol=true) -%}
+  {%- set has_display_value = display_value is defined and display_value is not none -%}
+  {%- set amount = (display_value if has_display_value else rubles)|float -%}
+  {%- if has_display_value and symbol == '₸' -%}
+    {{ amount|money(2) }}
+  {%- else -%}
+    {{ cabinet_money(amount) if decimals is none else amount|money(decimals) }}
+  {%- endif -%}
+  {%- if has_display_value and symbol != '₽' %} {{ symbol }}{% elif show_ruble_symbol %} ₽{% endif -%}
+{%- endmacro %}
 {% macro photo_viewer_button(photos, label) -%}
   <button type="button" class="icon-btn" title="{{ label }}" aria-label="{{ label }}"
           onclick='openPhotoModal({{ photos|tojson }})'>
@@ -15,6 +25,17 @@
       <circle cx="10" cy="10" r="2.4"/>
     </svg>
   </button>
+{%- endmacro %}
+{% macro dealer_unit_price(line, price, display_price, symbol) -%}
+  {% if line.get('list_price') is not none and line.get('discount_value', 0) > 0 %}
+  <span class="work-discounted">
+    <s class="work-price-was" title="Цена до скидки">{{ order_money(line.list_price, line.display_list_price, symbol) }}</s>
+    <span class="work-discount-badge">Скидка {% if line.discount_type == 'amount' %}{{ order_money(line.discount_value, line.display_discount_value, symbol) }}{% else %}{{ ('%g'|format(line.discount_value))|replace('.', ',') }}%{% endif %}</span>
+    <strong>{{ order_money(price, display_price, symbol) }}</strong>
+  </span>
+  {% else %}
+  {{ order_money(price, display_price, symbol) }}
+  {% endif %}
 {%- endmacro %}
 <head>
 <meta charset="UTF-8">
@@ -261,17 +282,21 @@
     {% endif %}
     <div class="panel total-card">
       <span class="k">Сумма по заказам</span>
-      <span class="v">{{ cabinet_money(grand_total) }} ₽</span>
+      <span class="v">{{ order_money(grand_total, grand_total, balance_currency_symbol) }}</span>
     </div>
     <div class="panel total-card">
       <span class="k">Оплачено</span>
-      <span class="v" style="color:var(--success);">{{ cabinet_money(paid_total) }} ₽</span>
+      <span class="v" style="color:var(--success);">{{ order_money(paid_total, paid_total, balance_currency_symbol) }}</span>
     </div>
     <div class="panel total-card total-card-grand">
       <span class="k">{{ 'Переплата' if balance < 0 else 'Осталось доплатить' }}</span>
-      <span class="v">{{ cabinet_money(balance|abs) }} ₽</span>
+      <span class="v">{{ order_money(balance|abs, balance|abs, balance_currency_symbol) }}</span>
     </div>
   </div>
+
+  {% if balance_rate_date %}
+  <p class="hint">Курс Банка России для общего баланса на {{ balance_rate_date|ru_date }}</p>
+  {% endif %}
 
   {% if is_tuning_partner and partner_income %}
   <details class="panel collapsible-panel partner-income" id="partner-income" open>
@@ -407,6 +432,8 @@
     <div class="order-card-list">
       {% for o in visible_orders %}
       {% set incoming_subcontract = is_tuning_partner and o.partner_request_direction == 'incoming' %}
+      {% set tuning_symbol = o.display_currency_symbol|default('₽') %}
+      {% set tuning_amounts = o.display_amounts|default({}) %}
       <details class="panel order-card" id="order-{{ o.id }}" {{ 'open' if open_order_id == o.id }}>
         <summary>
           <span class="oc-num">№{{ o.id }}</span>
@@ -425,11 +452,11 @@
           <span class="oc-total">{{ (o.partner_work_total|money ~ ' ₽') if o.partner_response_ready else 'Требуется расчёт' }}</span>
           {% if o.partner_response_ready %}<span class="oc-status paid">{{ 'Расчёт получен' if is_admin_view else 'Расчёт отправлен' }}</span>{% endif %}
           {% else %}
-          <span class="oc-total">{{ cabinet_money(o.total) }} ₽</span>
+          <span class="oc-total">{{ order_money(o.total, tuning_amounts.total, tuning_symbol) }}</span>
           {% if o.remaining <= 0 %}
           <span class="oc-status paid">Оплачено</span>
           {% else %}
-          <span class="oc-status">К доплате {{ cabinet_money(o.remaining) }} ₽</span>
+          <span class="oc-status">К доплате {{ order_money(o.remaining, tuning_amounts.remaining, tuning_symbol) }}</span>
           {% endif %}
           {% endif %}
           <span class="chev" aria-hidden="true"></span>
@@ -440,23 +467,26 @@
               <span>Общая сумма</span>
               {% if incoming_subcontract %}
               <strong>{{ (o.partner_quote_total|money ~ ' ₽') if o.partner_quote_ready else 'Ждёт расчёта' }}</strong>
-              {% else %}<strong>{{ cabinet_money(o.total) }} ₽</strong>{% endif %}
+              {% else %}<strong>{{ order_money(o.total, tuning_amounts.total, tuning_symbol) }}</strong>{% endif %}
             </div>
             <div>
               <span>Работы{% if not incoming_subcontract and o.discount_value %}, до скидки{% endif %}</span>
-              <strong>{{ cabinet_money(o.partner_work_total if incoming_subcontract else o.work_total) }} ₽</strong>
+              <strong>{{ order_money(o.partner_work_total if incoming_subcontract else o.work_total, tuning_amounts.work_total if not incoming_subcontract else none, tuning_symbol) }}</strong>
             </div>
             <div>
               <span>Товары{% if not incoming_subcontract and o.discount_value %}, до скидки{% endif %}</span>
-              <strong>{{ (o.partner_goods_total if incoming_subcontract else o.goods_total)|money }} ₽</strong>
+              <strong>{{ order_money(o.partner_goods_total if incoming_subcontract else o.goods_total, tuning_amounts.goods_total if not incoming_subcontract else none, tuning_symbol, decimals=0) }}</strong>
             </div>
             {% if not incoming_subcontract and not is_tuning_partner and o.work_discount_total > 0 %}
             <div>
               <span>Скидки на работы</span>
-              <strong class="work-discount-total">−{{ cabinet_money(o.work_discount_total) }} ₽</strong>
+              <strong class="work-discount-total">−{{ order_money(o.work_discount_total, tuning_amounts.work_discount_total, tuning_symbol) }}</strong>
             </div>
             {% endif %}
           </div>
+          {% if o.display_currency == 'KZT' and o.exchange_rate_date %}
+          <p class="hint">Курс Банка России на {{ o.exchange_rate_date|ru_date }}</p>
+          {% endif %}
           {% if o.payment_terms %}
           <section class="client-order-terms">
             <h3>Условия оплаты</h3>
@@ -470,7 +500,7 @@
                   {% for payment in o.payment_terms.payments %}
                   <tr>
                     <td><time datetime="{{ payment.date }}">{{ payment.date|ru_date }}</time></td>
-                    <td class="amount">{{ payment.amount|money(2) }} ₽</td>
+                    <td class="amount">{{ order_money(payment.amount, payment.display_amount, tuning_symbol, decimals=2) }}</td>
                   </tr>
                   {% endfor %}
                 </tbody>
@@ -483,7 +513,7 @@
           {% if o.work_items %}
           <div class="table-scroll">
             <table class="records">
-              <thead><tr><th>Работа</th>{% if is_admin_view %}<th>Себестоимость, ₽</th><th>Коэффициент</th>{% endif %}{% if not incoming_subcontract %}<th>{{ 'Закрытая цена, ₽' if is_tuning_partner else 'Цена, ₽' }}</th>{% endif %}{% if is_tuning_partner %}<th>{{ 'Закрытая цена, ₽' if incoming_subcontract else 'Открытая цена, ₽' }}</th>{% endif %}<th>Статус</th><th></th></tr></thead>
+              <thead><tr><th>Работа</th>{% if is_admin_view %}<th>Себестоимость, ₽</th><th>Коэффициент</th>{% endif %}{% if not incoming_subcontract %}<th>{{ 'Закрытая цена, ₽' if is_tuning_partner else ('Цена, ₽' if tuning_symbol == '₽' else 'Цена') }}</th>{% endif %}{% if is_tuning_partner %}<th>{{ 'Закрытая цена, ₽' if incoming_subcontract else 'Открытая цена, ₽' }}</th>{% endif %}<th>Статус</th><th></th></tr></thead>
               <tbody>
                 {% for item in o.work_items %}
                 {% set offer = item.variant_offer %}
@@ -502,7 +532,7 @@
                             <input type="radio" name="variant_index" value="{{ loop.index0 }}"
                                    {{ 'checked' if loop.index0 == offer.selected_variant }}>
                             <span>{{ variant.name }}</span>
-                            <strong>{{ cabinet_money(variant.price) }} ₽</strong>
+                            <strong>{{ order_money(variant.price, variant.display_price, tuning_symbol) }}</strong>
                           </label>
                           {% endfor %}
                         </div>
@@ -525,11 +555,11 @@
                     {% if item.price_pending %}Ждёт расчёта
                     {% elif item_discount_amount(item) > 0 and not is_tuning_partner %}
                     <span class="work-discounted">
-                      <s class="work-price-was">{{ cabinet_money(item_list_price(item)) }} ₽</s>
-                      <strong>{{ cabinet_money(item.price) }} ₽</strong>
-                      <span class="work-discount-badge" title="Скидка на эту работу">Скидка {{ item_discount_label(item) }}</span>
+                      <s class="work-price-was">{{ order_money(item_list_price(item), item.display_list_price, tuning_symbol) }}</s>
+                      <strong>{{ order_money(item.price, item.display_price, tuning_symbol) }}</strong>
+                      <span class="work-discount-badge" title="Скидка на эту работу">Скидка {% if item.discount_type == 'amount' and item.display_discount_value is defined %}{{ order_money(item.discount_value, item.display_discount_value, tuning_symbol) }}{% else %}{{ item_discount_label(item) }}{% endif %}</span>
                     </span>
-                    {% else %}{{ cabinet_money(item.price) }} ₽{% endif %}
+                    {% else %}{{ order_money(item.price, item.display_price, tuning_symbol) }}{% endif %}
                   </td>{% endif %}
                   {% if is_tuning_partner %}
                   <td class="partner-open-price-cell">
@@ -598,7 +628,7 @@
           <h3 style="margin-top:18px;">Товары по заказу</h3>
           <div class="table-scroll">
             <table class="records">
-              <thead><tr><th>Товар</th><th>Кол-во</th>{% if is_admin_view %}<th>Себестоимость, ₽</th>{% endif %}<th>Цена, ₽</th><th>Сумма, ₽</th></tr></thead>
+              <thead><tr><th>Товар</th><th>Кол-во</th>{% if is_admin_view %}<th>Себестоимость, ₽</th>{% endif %}<th>{{ 'Цена, ₽' if tuning_symbol == '₽' else 'Цена' }}</th><th>{{ 'Сумма, ₽' if tuning_symbol == '₽' else 'Сумма' }}</th></tr></thead>
               <tbody>
                 {% for g in o.goods_items %}
                 <tr>
@@ -607,8 +637,23 @@
                           onclick="openProductCard(this)" title="Открыть карточку товара">{{ g.product_name }}</button>{% else %}{{ g.product_name }}{% endif %}</td>
                   <td class="amount">{{ g.quantity|float|round(2) }} {{ cost_units|selectattr('value', 'equalto', g.unit)|map(attribute='label')|first }}</td>
                   {% if is_admin_view %}<td class="amount client-admin-cost">{{ g.cost_price|money }}</td>{% endif %}
-                  <td class="amount">{% if g.list_price is not none and g.discount_value > 0 %}<s class="work-price-was">{{ g.list_price|money }}</s> {% endif %}{{ g.unit_price|money }}{% if g.list_price is not none and g.discount_value > 0 %} <span class="work-discount-badge" title="Скидка на этот товар">−{{ ('%g' % (g.discount_value|round(2)))|replace('.', ',') }}{{ '%' if g.discount_type == 'percent' else ' ₽' }}</span>{% endif %}</td>
-                  <td class="amount">{{ (g.quantity * g.unit_price)|money }}</td>
+                  <td class="amount">
+                    {% if g.list_price is not none and g.discount_value > 0 %}
+                    <s class="work-price-was">{{ order_money(g.list_price, g.display_list_price, tuning_symbol,
+                        decimals=0, show_ruble_symbol=tuning_symbol != '₽') }}</s>
+                    {% endif %}
+                    {{ order_money(g.unit_price, g.display_unit_price, tuning_symbol,
+                        decimals=0, show_ruble_symbol=tuning_symbol != '₽') }}
+                    {% if g.list_price is not none and g.discount_value > 0 %}
+                    <span class="work-discount-badge" title="Скидка на этот товар">−{%- if g.discount_type == 'percent' -%}
+                      {{ ('%g' % (g.discount_value|round(2)))|replace('.', ',') }}%
+                      {%- else -%}
+                      {{ order_money(g.discount_value, g.display_discount_value, tuning_symbol) }}
+                      {%- endif -%}</span>
+                    {% endif %}
+                  </td>
+                  <td class="amount">{{ order_money(g.quantity * g.unit_price, g.display_total, tuning_symbol,
+                      decimals=0, show_ruble_symbol=tuning_symbol != '₽') }}</td>
                 </tr>
                 {% endfor %}
               </tbody>
@@ -666,8 +711,8 @@
           </p>
           {% else %}
           <p class="hint" style="margin-top:14px;">
-            Скидка на весь заказ {{ (o.discount_value|float|round(1)|string ~ '%') if o.discount_type != 'amount' else (o.discount_value|money ~ ' ₽') }} · Оплачено {{ o.paid_amount|money }} ₽ ·
-            К доплате {{ cabinet_money(o.remaining) }} ₽
+            Скидка на весь заказ {{ (o.discount_value|float|round(1)|string ~ '%') if o.discount_type != 'amount' else order_money(o.discount_value, tuning_amounts.discount_value, tuning_symbol, decimals=0) }} · Оплачено {{ order_money(o.paid_amount, tuning_amounts.paid_amount, tuning_symbol, decimals=0) }} ·
+            К доплате {{ order_money(o.remaining, tuning_amounts.remaining, tuning_symbol) }}
           </p>
           {% endif %}
           {% if o.receipt_payments %}
@@ -768,6 +813,8 @@
     <div class="partner-orders-heading"><h2>{{ 'Морские товары' if dealer_goods_count == dealer_orders|length else ('Лодки, моторы и морские товары' if dealer_goods_count else 'Лодки и моторы') }}</h2></div>
     <div class="order-card-list">
       {% for d in dealer_orders %}
+      {% set dealer_symbol = d.display_currency_symbol|default('₽') %}
+      {% set dealer_amounts = d.display_amounts|default({}) %}
       <details class="panel order-card" id="dealer-order-{{ d.id }}">
         <summary>
           <span class="oc-num">№Д{{ d.id }}</span>
@@ -775,42 +822,53 @@
           {% if d.deadline_date %}<span class="oc-date">Срок: {{ d.deadline_date|ru_date }}</span>{% endif %}
           <span class="oc-boat">{{ d["items"]|map(attribute='name')|join(', ') or '—' }}</span>
           <span class="status-badge status-dealer-{{ d.status }}">{{ d.status_label }}</span>
-          <span class="oc-total">{{ d.total|money }} ₽</span>
+          <span class="oc-total">{{ order_money(d.total, dealer_amounts.total, dealer_symbol) }}</span>
           {% if d.status == 'cancelled' %}
           {% elif d.remaining <= 0 and d.total > 0 %}
           <span class="oc-status paid">Оплачено</span>
           {% else %}
-          <span class="oc-status">К доплате {{ d.remaining|money }} ₽</span>
+          <span class="oc-status">К доплате {{ order_money(d.remaining, dealer_amounts.remaining, dealer_symbol) }}</span>
           {% endif %}
           <span class="chev" aria-hidden="true"></span>
         </summary>
         <div class="order-card-body">
           <div class="order-card-amount-breakdown" aria-label="Состав суммы заказа">
-            <div><span>Общая сумма</span><strong>{{ d.total|money }} ₽</strong></div>
-            <div><span>Оплачено</span><strong>{{ d.paid_amount|money }} ₽</strong></div>
+            <div><span>Общая сумма</span><strong>{{ order_money(d.total, dealer_amounts.total, dealer_symbol) }}</strong></div>
+            <div><span>Оплачено</span><strong>{{ order_money(d.paid_amount, dealer_amounts.paid_amount, dealer_symbol) }}</strong></div>
             {% if d.discount_amount > 0 %}
-            <div><span>Скидка</span><strong class="work-discount-total">−{{ d.discount_amount|money }} ₽</strong></div>
+            <div><span>Скидка на заказ</span><strong class="work-discount-total">−{{ order_money(d.discount_amount, dealer_amounts.discount_amount, dealer_symbol) }}</strong></div>
             {% endif %}
           </div>
+          {% if d.display_currency == 'KZT' and d.exchange_rate_date %}
+          <p class="hint">Курс Банка России на {{ d.exchange_rate_date|ru_date }}</p>
+          {% endif %}
           <h3>Состав заказа</h3>
           <div class="table-scroll">
             <table class="records">
-              <thead><tr><th>Позиция</th><th>Тип</th><th>Серийный номер</th><th>Кол-во</th><th>Цена, ₽</th></tr></thead>
+              <thead><tr><th>Позиция</th><th>Тип</th><th>Серийный номер</th><th>Кол-во</th><th>{{ 'Цена, ₸ за единицу' if dealer_symbol == '₸' else 'Цена за единицу' }}</th></tr></thead>
               <tbody>
                 {% for item in d["items"] %}
                 <tr>
                   <td>{{ item.name }}{% if item.options %}
-                    <p class="hint">Доп. опции включены в цену лодки:</p>
+                    <p class="hint">Доп. опции на одну лодку:</p>
                     <ul class="dealer-selected-options">
                     {% for option in item.options %}
-                      <li><button type="button" class="client-product-link" data-dealer-option="{{ option|tojson|forceescape }}">{{ option.name }}</button><span>{{ option.price|money }} ₽</span></li>
+                      <li>
+                        <button type="button" class="client-product-link" data-dealer-option="{{ option|tojson|forceescape }}"
+                                data-option-price-label="{{ order_money(option.price, option.display_price, dealer_symbol) }}">{{ option.name }}</button>
+                        <span>{{ dealer_unit_price(option, option.price, option.display_price, dealer_symbol) }}</span>
+                      </li>
                     {% endfor %}
                     </ul>
                   {% endif %}</td>
                   <td>{{ item.kind_label }}</td>
                   <td>{{ item.serial_number or '—' }}</td>
                   <td>{{ '%g'|format(item.quantity) }}{% if item.unit_label %} {{ item.unit_label }}{% endif %}</td>
-                  <td class="amount">{{ item.price|money }}</td>
+                  <td class="amount">
+                    {{ dealer_unit_price(item, item.price_without_options,
+                        item.display_price_without_options if item.options else item.display_price, dealer_symbol) }}
+                    {% if item.options %}<p class="hint">С опциями: {{ order_money(item.price, item.display_price, dealer_symbol) }}</p>{% endif %}
+                  </td>
                 </tr>
                 {% endfor %}
               </tbody>

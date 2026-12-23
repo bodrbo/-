@@ -55,6 +55,13 @@ def init_schema(conn):
     if "ship_warehouse_id" not in order_cols:
         # The warehouse a goods order was shipped from (NULL = not shipped).
         conn.execute("ALTER TABLE dealer_orders ADD COLUMN ship_warehouse_id INTEGER")
+    for column, definition in (
+        ("currency", "TEXT NOT NULL DEFAULT 'RUB'"),
+        ("rub_per_kzt", "TEXT"),
+        ("exchange_rate_date", "TEXT"),
+    ):
+        if column not in order_cols:
+            conn.execute(f"ALTER TABLE dealer_orders ADD COLUMN {column} {definition}")
     # Goods orders got their own statuses; the few made before that move to
     # the nearest new one (idempotent: nothing is left to move the next time).
     from .constants import GOODS_LEGACY_STATUSES

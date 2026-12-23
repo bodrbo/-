@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 
@@ -39,6 +40,10 @@ class CabinetDealerOrdersTests(unittest.TestCase):
             if tuning_ids:
                 application_module._delete_tuning_order_records(db, tuning_ids)
             for row in db.execute("SELECT id FROM dealer_orders WHERE client_name = ?", (name,)).fetchall():
+                db.execute(
+                    "DELETE FROM dealer_modulkassa_receipts WHERE payment_id IN "
+                    "(SELECT id FROM dealer_payments WHERE order_id = ?)", (row["id"],),
+                )
                 db.execute("DELETE FROM dealer_payments WHERE order_id = ?", (row["id"],))
                 db.execute("DELETE FROM dealer_order_items WHERE order_id = ?", (row["id"],))
                 db.execute("DELETE FROM dealer_orders WHERE id = ?", (row["id"],))
@@ -86,10 +91,60 @@ class CabinetDealerOrdersTests(unittest.TestCase):
         self.assertIn("Лодка Тест-500", html)
         self.assertIn("SN-777", html)
         self.assertIn("К доплате", html)
+        self.assertIn("Цена за единицу", html)
+        self.assertNotIn("work-discount-badge", html)
         self.assertNotIn("Открыть заказ в дилерском центре", html)
         self.assertNotIn("Платежи", html)
         self.assertNotIn("Заказов пока нет", html)
         self.assertIn("Всего заказов: 1", html)
+
+    def test_public_balance_uses_latest_active_tenge_rate_and_admin_balance_uses_rubles(self):
+        order_id = self.add_order(self.client_id, self.NAME, "approved", 120000, 20000)
+        older_id = self.add_order(self.client_id, self.NAME, "approved", 1000, 2000)
+        cancelled_id = self.add_order(self.client_id, self.NAME, "cancelled", 75000, 30000)
+        self.add_order(self.client_id, self.NAME, "approved", 5000, 1000)
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            db.executemany(
+                "UPDATE dealer_orders SET currency = 'KZT', rub_per_kzt = ?, exchange_rate_date = ? WHERE id = ?",
+                [("0.2", "2026-12-22", order_id), ("0.25", "2026-12-21", older_id), ("0.1", "2026-12-23", cancelled_id)],
+            )
+            option = {
+                "name": "Тент", "price": 10000, "list_price": 12500,
+                "discount_type": "percent", "discount_value": 20,
+            }
+            db.execute(
+                "UPDATE dealer_order_items SET list_price = 115000, discount_type = 'amount', "
+                "discount_value = 5000, options_json = ? WHERE order_id = ?",
+                (json.dumps([option]), order_id),
+            )
+            db.execute(
+                "INSERT INTO dealer_modulkassa_receipts "
+                "(payment_id, doc_id, status, fiscal_info_json, created_at, updated_at) "
+                "SELECT id, 'test-cabinet-tenge-receipt', 'printed', ?, paid_at, paid_at "
+                "FROM dealer_payments WHERE order_id = ?",
+                (json.dumps({"qr": "fixture-qr"}), order_id),
+            )
+            db.commit()
+
+        self.login_admin()
+        html = self.client.get(f"/client/{self.TOKEN}").get_data(as_text=True)
+        admin_html = self.client.get(f"/admin/clients/{self.client_id}/cabinet").get_data(as_text=True)
+        self.assertIn(f'id="dealer-order-{order_id}"', html)
+        for value in ("600 000,00 ₸", "500 000,00 ₸", "575 000,00 ₸", "550 000,00 ₸", "25 000,00 ₸", "62 500,00 ₸"):
+            self.assertIn(value, html)
+        self.assertIn("Скидка 20%", html)
+        self.assertIn('data-option-price-label="50 000,00 ₸"', html)
+        self.assertIn("Курс Банка России для общего баланса на 22/12/2026", html)
+        for page, ordered, paid, due in (
+            (html, "630 000,00 ₸", "115 000,00 ₸", "515 000,00 ₸"),
+            (admin_html, "126 000 ₽", "23 000 ₽", "103 000 ₽"),
+        ):
+            totals = dict(re.findall(r'<span class="k">([^<]+)</span>\s*<span class="v"[^>]*>([^<]*)</span>', page))
+            self.assertEqual(totals["Сумма по заказам"], ordered)
+            self.assertEqual(totals["Оплачено"], paid)
+            self.assertEqual(totals["Осталось доплатить"], due)
+        self.assertRegex(html, r'Кассовый чек от [^<]+</span>\s*<strong>20 000 ₽</strong>')
 
     def test_the_admin_sees_payments_and_the_link(self):
         order_id = self.add_order(self.client_id, self.NAME, "approved", 1000000, 300000)

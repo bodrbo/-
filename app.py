@@ -31,7 +31,7 @@ import threading
 import base64
 import binascii
 from difflib import SequenceMatcher
-from functools import wraps
+from functools import partial, wraps
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
@@ -349,7 +349,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-23-personal-day-todos"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-23-dealer-order-currency"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -16828,6 +16828,26 @@ def _client_equipment_summary(items):
     return f"{label} и ещё {len(items) - 1}" if len(items) > 1 else label
 
 
+def _client_order_kzt_converter(order):
+    if order.get("currency") != "KZT" or not order.get("rub_per_kzt"):
+        return None
+
+    from modules.currency_rates import amount_in_currency
+
+    return partial(amount_in_currency, currency="KZT", rub_per_kzt=order["rub_per_kzt"])
+
+
+def _client_currency_amounts(order, fields):
+    """Use the saved quote for display, keeping the order's ruble values intact."""
+    convert = _client_order_kzt_converter(order)
+    if convert is None:
+        return None
+    order["display_currency"] = "KZT"
+    order["display_currency_symbol"] = "₸"
+    order["display_amounts"] = {field: convert(order[field]) for field in fields}
+    return convert
+
+
 def _client_dealer_orders(db, client_id, with_payments):
     """Dealer-center orders (boats and motors, marine goods) of one client for the cabinet.
 
@@ -16851,14 +16871,27 @@ def _client_dealer_orders(db, client_id, with_payments):
                 item,
                 kind_label=ITEM_KIND_LABELS.get(item["kind"], ""),
                 unit_label=GOODS_UNITS.get(item["unit"], "") if item["kind"] == "goods" else "",
+                price_without_options=round(item["price"] - sum(option["price"] for option in item["options"]), 2)
+                if item["options"] else item["price"],
             )
             for item in dealer_repository.list_items(db, order["id"], include_cost=with_payments)
         ]
         order["paid_amount"] = dealer_repository.paid_amount(db, order["id"])
         order["request_photo_name"] = dealer_repository.request_photo_name(db, order["id"])
         order["receipt_payments"] = dealer_repository.client_receipts(db, order["id"])
-        order["remaining"] = max(0.0, order["total"] - order["paid_amount"])
-        order["discount_amount"] = max(0.0, order["subtotal"] - order["total"])
+        order["remaining"] = max(0.0, round(order["total"] - order["paid_amount"], 2))
+        order["discount_amount"] = max(0.0, round(order["subtotal"] - order["total"], 2))
+        if not with_payments:
+            convert = _client_currency_amounts(order, ("total", "paid_amount", "remaining", "discount_amount"))
+            if convert is not None:
+                for item in order["items"]:
+                    item["display_price_without_options"] = convert(item["price_without_options"])
+                    for line in (item, *item["options"]):
+                        line["display_price"] = convert(line["price"])
+                        if line.get("list_price") is not None:
+                            line["display_list_price"] = convert(line["list_price"])
+                        if line.get("discount_type") == "amount":
+                            line["display_discount_value"] = convert(line["discount_value"])
         order["payments"] = (
             [
                 dict(p, type_label=PAYMENT_TYPES.get(p["payment_type"], ""))
@@ -16877,6 +16910,33 @@ def _client_work_variant_offer(item):
     revision = json.dumps([item["id"], item["work_name"], offer], sort_keys=True)
     offer["revision"] = hashlib.sha256(revision.encode()).hexdigest()
     return offer
+
+
+def _client_tuning_currency_amounts(order):
+    convert = _client_currency_amounts(order, (
+        "total", "paid_amount", "remaining", "work_total", "goods_total", "work_discount_total", "discount_value",
+    ))
+    if convert is None:
+        return
+    for item in order["work_items"]:
+        item["display_price"] = convert(item["price"])
+        item["display_list_price"] = convert(item_list_price(item))
+        if item["discount_type"] == "amount":
+            item["display_discount_value"] = convert(item["discount_value"])
+        for variant in (item.get("variant_offer") or {}).get("variants", ()):
+            variant["display_price"] = convert(variant["price"])
+    order["goods_items"] = [dict(item) for item in order["goods_items"]]
+    for item in order["goods_items"]:
+        item["display_unit_price"] = convert(item["unit_price"])
+        item["display_total"] = convert(item["quantity"] * item["unit_price"])
+        if item["list_price"] is not None:
+            item["display_list_price"] = convert(item["list_price"])
+        if item["discount_type"] == "amount":
+            item["display_discount_value"] = convert(item["discount_value"])
+    terms = order.get("payment_terms")
+    if terms and terms["type"] == "schedule":
+        for payment in terms["payments"]:
+            payment["display_amount"] = convert(payment["amount"])
 
 
 def _render_client_dashboard(
@@ -16930,6 +16990,10 @@ def _render_client_dashboard(
         order_columns += ", payment_terms_json"
     if is_admin_view:
         order_columns += ", sale_channel, updated_at, source_ref"
+    if not is_staff_view and not is_tuning_partner:
+        currency_columns = ("currency", "rub_per_kzt", "exchange_rate_date")
+        if set(currency_columns) <= {row[1] for row in db.execute("PRAGMA table_info(tuning_orders)")}:
+            order_columns += ", " + ", ".join(currency_columns)
     order_rows = []
     if not (is_manager_view and client_section == EXCURSION_SEGMENT):
         if is_tuning_partner:
@@ -17077,6 +17141,8 @@ def _render_client_dashboard(
             order["gross_margin"] = o["total"] - internal_cost
             order["payments"] = payments
             order["internal_notes"] = _order_notes(db, o["id"])
+        elif not is_staff_view and not is_tuning_partner:
+            _client_tuning_currency_amounts(order)
         orders.append(order)
 
     dealer_orders = []
@@ -17089,6 +17155,24 @@ def _render_client_dashboard(
     grand_total = round(math.fsum(order["total"] for order in counted_orders), 2)
     paid_total = round(math.fsum(order["paid_amount"] for order in counted_orders), 2)
     balance = round(grand_total - paid_total, 2)
+    balance_currency_symbol = "₽"
+    balance_rate_date = None
+    if not is_staff_view:
+        # A combined balance uses one quote across both centers so the displayed
+        # revenue and payments still offset each other regardless of order currency.
+        latest_kzt_order = max(
+            (order for order in counted_orders if order.get("display_currency") == "KZT"),
+            key=lambda order: (order.get("exchange_rate_date") or "", order["order_date"], order["id"]),
+            default=None,
+        )
+        if latest_kzt_order is not None:
+            convert_balance = _client_order_kzt_converter(latest_kzt_order)
+            if convert_balance is not None:
+                grand_total = convert_balance(grand_total)
+                paid_total = convert_balance(paid_total)
+                balance = grand_total - paid_total
+                balance_currency_symbol = "₸"
+                balance_rate_date = latest_kzt_order.get("exchange_rate_date")
     equipment = None
     if not is_tuning_partner and client_section != EXCURSION_SEGMENT:
         equipment = client_equipment_context(db, client["id"], is_admin_view)
@@ -17149,6 +17233,7 @@ def _render_client_dashboard(
         equipment_error=session.pop("client_equipment_error", None),
         orders_count=len(counted_orders),
         paid_total=paid_total, balance=balance,
+        balance_currency_symbol=balance_currency_symbol, balance_rate_date=balance_rate_date,
         primary_equipment=(
             _client_equipment_summary(equipment["active"])
             if equipment and equipment["active"]

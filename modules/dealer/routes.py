@@ -6,6 +6,8 @@ import os
 
 from flask import Blueprint, abort, current_app, jsonify, make_response, redirect, render_template, request, send_file, send_from_directory, session, url_for
 
+from modules import currency_rates
+
 from . import cities, options, repository, services, shipping, supply_contract
 from .constants import (
     GOODS_UNITS, ITEM_KINDS, ORDER_ITEM_KINDS, ORDER_TYPE_EQUIPMENT, ORDER_TYPE_GOODS, PAYMENT_TYPES,
@@ -201,6 +203,10 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
             ] if order_type == ORDER_TYPE_GOODS else [],
             goods_units=GOODS_UNITS,
             order=order, items=items, form_state=form_state, error=error,
+            client_total_kzt=(
+                currency_rates.amount_in_currency(order["total"], "KZT", order["rub_per_kzt"])
+                if order and order["currency"] == "KZT" and not form_state else None
+            ),
             request_photo_name=repository.request_photo_name(db, order["id"]) if order else None,
             catalog=[
                 {"id": p["id"], "kind": p["equipment_type"], "name": p["model_name"],
@@ -248,10 +254,10 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
             })
         return {key: form.get(key, "") for key in (
             "client_name", "client_id", "phone", "order_date", "deadline_date",
-            "discount_type", "discount_value", "comment",
+            "discount_type", "discount_value", "comment", "currency",
         )}, items
 
-    def save_from_request(db, order_id, order_type):
+    def save_from_request(db, order_id, order_type, existing=None):
         positions, known = catalog_maps(db)
         existing_items = {i["id"]: i for i in repository.list_items(db, order_id)} if order_id else {}
         error, data = services.parse_order_form(
@@ -264,6 +270,20 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
         )
         if error:
             return error, None
+        currency = request.form.get("currency", existing["currency"] if existing else "RUB")
+        if currency not in ("RUB", "KZT"):
+            return "Выберите рубли или тенге.", None
+        rate = date = None
+        if currency == "KZT":
+            if existing and existing["currency"] == "KZT":
+                rate, date = existing["rub_per_kzt"], existing["exchange_rate_date"]
+            else:
+                try:
+                    quote, date = currency_rates.get_kzt_rate()
+                except currency_rates.RateUnavailable as problem:
+                    return str(problem), None
+                rate = format(quote, "f")
+        data.update(currency=currency, rub_per_kzt=rate, exchange_rate_date=date)
         client_id = resolve_client(db, data["client_id"], data["client_name"], data["phone"])
         contact = db.execute("SELECT client_name, phone FROM clients WHERE id = ?", (client_id,)).fetchone()
         if contact is not None:
@@ -307,10 +327,11 @@ def create_dealer_blueprint(get_db, access_required, client_choices, resolve_cli
         if row is None:
             return redirect(url_for("dealer.orders"))
         if request.method == "POST":
-            error, _ = save_from_request(db, order_id, row["order_type"])
+            error, _ = save_from_request(db, order_id, row["order_type"], existing=row)
             if error is None:
                 notice("success", "Заказ сохранён.")
                 return redirect(url_for("dealer.order", order_id=order_id))
+            db.rollback()
             state, items = state_from_form(request.form)
             return render_form(db, dict(row), items, form_state=state, error=error), 400
         return render_form(db, dict(row), [dict(i) for i in repository.list_items(db, order_id)])

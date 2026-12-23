@@ -128,6 +128,15 @@ class DealerGoodsTests(unittest.TestCase):
         item = self.items(order["id"])[0]
         self.assertEqual((item["price"], item["list_price"], item["discount_value"]), (724.5, 800, 75.5))
         self.assertEqual((order["subtotal"], order["total"]), (1811.25, 1630.13))
+        with application_module.app.app_context():
+            token = application_module.get_db().execute(
+                "SELECT token FROM clients WHERE id = ?", (order["client_id"],),
+            ).fetchone()["token"]
+        page = application_module.app.test_client().get(f"/client/{token}").get_data(as_text=True)
+        self.assertIn('Цена до скидки">800 ₽', page)
+        self.assertIn("Скидка 75,50 ₽", page)
+        self.assertIn("<strong>724,50 ₽</strong>", page)
+        self.assertIn("К доплате 1\u00a0630,13 ₽", page)
         self.assertEqual(self.client.post(f"/dealer/orders/{order['id']}", data=form).status_code, 302)
         self.assertEqual(self.order()["total"], order["total"])
 

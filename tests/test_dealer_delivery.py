@@ -76,6 +76,14 @@ class DealerDeliveryTests(unittest.TestCase):
         order, items = self.saved_items(self.client.post('/dealer/orders/new', data=form))
         self.assertEqual((items[1]['cost_price'], items[1]['multiplier']), (10000, 1.25))
         self.assertEqual((items[1]['list_price'], items[1]['price'], order['total']), (12500, 12000, 124000))
+        with a.app.app_context():
+            token = a.get_db().execute('SELECT token FROM clients WHERE id = ?', (order['client_id'],)).fetchone()['token']
+        page = a.app.test_client().get(f'/client/{token}').get_data(as_text=True)
+        self.assertIn('Цена до скидки">12\u00a0500 ₽', page)
+        self.assertIn('Скидка 500 ₽', page)
+        self.assertIn('<strong>12\u00a0000 ₽</strong>', page)
+        for private in ('Себестоимость', 'Коэффициент', 'cost_price', 'multiplier'):
+            self.assertNotIn(private, page)
 
     def test_delivery_calculates_price_and_order_discount_in_a_mixed_order(self):
         order, items = self.saved_items(self.client.post(

@@ -88,6 +88,7 @@
 
   <section class="panel">
     <h2>Скидка и итог</h2>
+    <p class="hint">Вводите суммы в рублях. Валюта для клиента применяется в карточке заказа после сохранения.</p>
     <div class="entry-form">
       <div class="field field-narrow">
         <label for="discount_value">Скидка на весь заказ</label>
@@ -100,12 +101,24 @@
           <option value="amount"{{ ' selected' if values.discount_type == 'amount' }}>₽</option>
         </select>
       </div>
+      <div class="field field-narrow">
+        <label for="dealerCurrency">Валюта для клиента</label>
+        <select id="dealerCurrency" name="currency">
+          <option value="RUB"{{ ' selected' if values.currency != 'KZT' }}>Рубли (₽)</option>
+          <option value="KZT"{{ ' selected' if values.currency == 'KZT' }}>Тенге (₸)</option>
+        </select>
+      </div>
     </div>
     <div class="totals-grid dealer-totals">
       <div class="panel total-card"><span class="k">Сумма после скидок на позиции</span><span class="v" id="dealerSubtotal">0 ₽</span></div>
       <div class="panel total-card"><span class="k">Скидка на весь заказ</span><span class="v" id="dealerDiscount">0 ₽</span></div>
       <div class="panel total-card total-card-grand"><span class="k">Итого к оплате</span><span class="v" id="dealerTotal">0 ₽</span></div>
     </div>
+    {% if client_total_kzt is not none %}
+    <p>В личном кабинете <strong>{{ client_total_kzt|money(2) }} ₸</strong>
+      <span class="hint">по курсу Банка России на {{ order.exchange_rate_date|ru_date }}</span>
+    </p>
+    {% endif %}
     <div class="field">
       <label for="comment">Комментарий</label>
       <textarea id="comment" name="comment" rows="3" maxlength="2000">{{ values.comment or '' }}</textarea>
