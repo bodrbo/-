@@ -81,14 +81,14 @@
   {% endif %}
 
   <div class="personal-schedule-toolbar">
-    <label>Расписание сотрудника
+    <label class="personal-schedule-picker">Расписание сотрудника
       <select aria-label="Расписание сотрудника" onchange='location.href = {{ url_for("tuning_schedule.index")|tojson }} + "?date={{ day.isoformat() }}" + (this.value ? "&employee=" + this.value : "") + "&view={{ personal_mode }}"'>
         <option value="">Все сотрудники</option>
         {% for employee in crew %}<option value="{{ employee.id }}"{{ ' selected' if person and person.id == employee.id }}>{{ employee.name }}</option>{% endfor %}
       </select>
     </label>
     {% if person %}
-    <h2>{{ person.name }}</h2>
+    <h2 class="personal-schedule-name">{{ person.name }}</h2>
     <nav class="sub-tabs"><a class="{{ 'active' if personal_mode == 'calendar' }}" href="{{ url_for('tuning_schedule.index',date=day.isoformat(),employee=person.id) }}">Календарь</a><a class="{{ 'active' if personal_mode == 'todos' }}" href="{{ url_for('tuning_schedule.index',date=day.isoformat(),employee=person.id,view='todos') }}">Список дел</a></nav>
     {% endif %}
   </div>

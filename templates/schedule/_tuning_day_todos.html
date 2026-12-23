@@ -1,5 +1,5 @@
 <div class="day-todos">
-  <div class="day-todos-toolbar"><h2>Дела на {{ day_label }}</h2><button type="button" onclick="openDayTodo()">Добавить дело</button></div>
+  <div class="day-todos-toolbar"><h2>Дела на {{ day_label }}</h2><button type="button" class="btn-add day-todo-add" onclick="openDayTodo()">Добавить дело</button></div>
   {% for todo in day_todos %}
   <article class="day-todo-card{{ ' is-timed' if todo.start_time }}{{ ' is-done' if todo.status == 'done' }}" data-todo-id="{{ todo.id }}">
     <div><strong>{{ todo.title }}</strong>{% if todo.start_time %}<span class="day-todo-time">{{ todo.start_time }} · {{ todo.planned_hours|float|round(2) }} ч</span>{% else %}<small>Без времени</small>{% endif %}
