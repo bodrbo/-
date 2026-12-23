@@ -1,0 +1,88 @@
+{% macro item(endpoint, label, params={}, shortcut=false) %}
+  <a href="{{ url_for(endpoint, **params) }}"{% if shortcut %} data-section-shortcut{% endif %}>{{ label }}</a>
+{% endmacro %}
+<div class="sidebar-subsections" data-sidebar-subsections hidden>
+  {% if not manager_view %}
+    {% if demo_module_enabled('excursions') and demo_module_enabled('tuning') %}
+    <nav class="sub-tabs" data-default-section="schedule" aria-label="Подразделы расписания">
+      {{ item('schedule.index', 'Экскурсии') }}
+      {{ item('tuning_schedule.index', 'Тюнинг') }}
+    </nav>
+    {% endif %}
+    {% if demo_module_enabled('tuning') %}
+    <nav class="sub-tabs" data-default-section="tuning" aria-label="Подразделы тюнинг-центра">
+      {{ item('tuning_projects_board', 'Доска проектов') }}
+      {{ item('tuning_index', 'Заказы') }}
+      {{ item('tuning_subcontracts', 'Субподряды') }}
+      {{ item('tuning_diagnostics', 'Корпусная диагностика') }}
+      {{ item('field_diagnostics.index', 'Выездная диагностика') }}
+      {{ item('tuning_boat_catalog', 'Каталог лодок') }}
+      {{ item('tuning_motor_catalog', 'Каталог моторов') }}
+      {{ item('tuning_trailer_catalog', 'Каталог прицепов') }}
+      {{ item('tuning_shop_map', 'Карты пространств') }}
+    </nav>
+    {% endif %}
+    {% if not is_demo_tenant %}
+    <nav class="sub-tabs" data-default-section="dealer" aria-label="Подразделы дилерского центра">
+      {{ item('dealer.orders', 'Лодки и моторы') }}
+      {{ item('dealer.goods', 'Морские товары') }}
+      {{ item('dealer.prices', 'Прайс-лист') }}
+      {{ item('dealer.boat_options', 'Доп. опции лодок') }}
+      {{ item('tuning_boat_catalog', 'Каталог лодок', shortcut=true) }}
+      {{ item('tuning_motor_catalog', 'Каталог моторов', shortcut=true) }}
+    </nav>
+    {% endif %}
+    <nav class="sub-tabs" data-default-section="payroll" aria-label="Подразделы зарплат">
+      {{ item('index', 'Начисления') }}
+      {{ item('payroll_rates.excursions', 'Ставки экскурсий') }}
+      {% if demo_module_enabled('tuning') %}{{ item('payroll_rates.tuning', 'Ставки тюнинга') }}{% endif %}
+    </nav>
+    {% with sub_page = sub_page if active_page == 'employees' else none %}
+      {% include '_employees_subnav.html' %}
+    {% endwith %}
+    {% if demo_module_enabled('analytics') or demo_module_enabled('excursions') %}
+      {% with sub_page = sub_page if active_page == 'analytics' else none %}
+        {% include '_analytics_subnav.html' %}
+      {% endwith %}
+    {% endif %}
+    {% if demo_module_enabled('supply') %}
+    <nav class="sub-tabs" data-default-section="supply" aria-label="Подразделы снабжения">
+      {{ item('supply_warehouses', 'Склады') }}
+      {{ item('supply_catalog', 'Каталог') }}
+      {{ item('supply_lockers', 'Постаматы') }}
+      {{ item('supply_inventory', 'Инвентаризация') }}
+      {{ item('supply_requests', 'Заявки на снабжение') }}
+    </nav>
+    {% endif %}
+    {% if not is_demo_tenant %}
+    <nav class="sub-tabs" data-default-section="settings" aria-label="Подразделы настроек">
+      {{ item('settings.index', 'Общие настройки') }}
+      {{ item('software_requests.index', 'Заявки на доработку софта') }}
+      {{ item('db_backup.index', 'Резервные копии') }}
+    </nav>
+    {% endif %}
+  {% endif %}
+  {% if demo_module_enabled('excursions') or (not manager_view and demo_module_enabled('tuning')) %}
+  <nav class="sub-tabs" data-default-section="services" aria-label="Подразделы услуг">
+    {% if demo_module_enabled('excursions') %}
+      {{ item('excursion_services.index', 'Экскурсии') }}
+      {{ item('excursion_services.index', 'Групповые экскурсии', {'section': 'group'}) }}
+      {{ item('excursion_services.index', 'Индивидуальные экскурсии', {'section': 'individual'}) }}
+      {{ item('excursion_services.index', 'Сопутствующие товары', {'section': 'goods'}) }}
+    {% endif %}
+    {% if not manager_view and demo_module_enabled('tuning') %}
+      {{ item('excursion_services.tuning', 'Тюнинг') }}
+    {% endif %}
+  </nav>
+  <nav class="sub-tabs" data-default-section="clients" aria-label="Подразделы клиентской базы">
+    {% if not manager_view and demo_module_enabled('tuning') %}
+      {{ item('tuning_clients', 'Клиенты тюнинга', {'section': 'tuning'}) }}
+      {{ item('tuning_clients', 'Партнёры тюнинга', {'section': 'tuning', 'relationship': 'partner'}) }}
+    {% endif %}
+    {% if demo_module_enabled('excursions') %}
+      {{ item('tuning_clients', 'Клиенты экскурсий', {'section': 'excursion'}) }}
+      {{ item('tuning_clients', 'Партнёры экскурсий', {'section': 'excursion', 'relationship': 'partner'}) }}
+    {% endif %}
+  </nav>
+  {% endif %}
+</div>

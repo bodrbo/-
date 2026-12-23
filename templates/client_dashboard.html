@@ -1176,6 +1176,7 @@ document.addEventListener('keydown', function (event) {
 });
 </script>
 {% if not is_staff_view %}<script src="{{ url_for('static', filename='client-work-variants.js') }}" defer></script>{% endif %}
+{% include '_subsection_navigation_assets.html' %}
 <script src="{{ url_for('static', filename='loader.js') }}"></script>
 
 </body>

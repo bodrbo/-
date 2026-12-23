@@ -1,0 +1,161 @@
+.sidebar-subsections,
+.sidebar-subsections[hidden],
+.sidebar-subsections nav[hidden],
+.subsection-disclosure > summary {
+  display: none;
+}
+
+@media (min-width: 1101px) {
+  .subsections-in-sidebar { display: none; }
+  body.has-admin-sidebar .desktop-sidebar .main-nav a.has-subsections { padding-right: 24px; }
+  .desktop-sidebar .main-nav a.has-subsections::after {
+    content: "";
+    position: absolute;
+    right: 10px;
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: rotate(-45deg);
+  }
+  body.has-admin-sidebar.admin-sidebar-collapsed .desktop-sidebar .main-nav a.has-subsections {
+    padding-right: 0;
+  }
+  body.admin-sidebar-collapsed .desktop-sidebar .main-nav a.has-subsections::after {
+    right: 4px;
+    width: 5px;
+    height: 5px;
+  }
+  .desktop-sidebar .main-nav a.has-subsections[aria-expanded="true"] {
+    color: #fff;
+    background: rgba(1, 116, 142, .34);
+  }
+  .sidebar-subsections:not([hidden]) {
+    position: fixed;
+    z-index: 1;
+    left: var(--admin-sidebar-width);
+    display: block;
+    width: 256px;
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 0 10px 10px 0;
+    background: var(--navy-deep);
+    box-shadow: 10px 12px 30px rgba(6, 36, 61, .26);
+  }
+  .sidebar-subsections .sub-tabs:not([hidden]) {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+  }
+  .sidebar-subsections .sub-tabs a {
+    display: flex;
+    align-items: center;
+    min-height: 38px;
+    margin: 0;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: #dcecef;
+    white-space: normal;
+    text-decoration: none;
+    box-shadow: none;
+  }
+  .sidebar-subsections .sub-tabs a:hover,
+  .sidebar-subsections .sub-tabs a:focus-visible,
+  .sidebar-subsections .sub-tabs a.active {
+    background: rgba(1, 116, 142, .36);
+    color: #fff;
+  }
+  .sidebar-subsections .sub-tabs a:focus-visible,
+  .desktop-sidebar .main-nav a.has-subsections:focus-visible {
+    outline: 2px solid var(--teal-bright);
+    outline-offset: -2px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .subsection-disclosure,
+  .sub-tabs-collapsible {
+    margin: 12px 0 16px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    background: var(--paper);
+  }
+  .subsection-disclosure > summary,
+  .sub-tabs-collapsible .sub-tabs-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 14px;
+    margin: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .subsection-disclosure > summary { list-style: none; }
+  .subsection-disclosure > summary::-webkit-details-marker { display: none; }
+  .subsection-disclosure > summary > span,
+  .sub-tabs-collapsible .sub-tabs-toggle-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--brass-strong);
+    font-size: 13px;
+  }
+  .subsection-disclosure > summary > span::after,
+  .sub-tabs-collapsible .sub-tabs-toggle .chev {
+    content: "";
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  .subsection-disclosure[open] > summary > span::after,
+  .sub-tabs-collapsible.is-open .sub-tabs-toggle .chev { transform: rotate(225deg); }
+  .sub-tabs-collapsible .sub-tabs-panel { display: none; }
+  .sub-tabs-collapsible.is-open .sub-tabs-panel { display: block; }
+  .subsection-disclosure nav,
+  .sub-tabs-collapsible .sub-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 6px;
+    border: solid var(--hairline-soft);
+    border-width: 1px 0 0;
+    background: transparent;
+  }
+  .subsection-disclosure nav a,
+  .sub-tabs-collapsible .sub-tabs a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 14px;
+    white-space: normal;
+    box-shadow: none;
+  }
+  .subsection-disclosure nav a.active,
+  .sub-tabs-collapsible .sub-tabs a.active {
+    background: var(--paper-alt);
+    color: var(--brass-strong);
+    box-shadow: inset 3px 0 0 var(--brass);
+  }
+}

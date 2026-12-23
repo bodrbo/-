@@ -112,6 +112,14 @@ class NavigationPreferenceTests(unittest.TestCase):
         self.assertIn('href="/tuning" data-section-entry="tuning"', html)
         self.assertIn('href="/services/tuning" data-section-entry="services"', html)
 
+    def test_sidebar_subsection_can_be_saved_from_another_section(self):
+        config = self.config("/tuning")
+        target = "/services?section=individual"
+        token = config["subsections"]["services"]["links"][target]
+        self.assertEqual(self.save(token).get_json()["url"], target)
+        html = self.client.get("/tuning").get_data(as_text=True)
+        self.assertIn(f'href="{target}" data-section-entry="services"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

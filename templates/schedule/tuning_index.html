@@ -862,7 +862,7 @@ function showTuningNotice(message, success) {
   notice.setAttribute('role', 'status');
   notice.textContent = message;
   var main = document.querySelector('main.wrap');
-  var nav = main.querySelector('.sub-tabs');
+  var nav = main.querySelector('.subsection-disclosure, .sub-tabs');
   main.insertBefore(notice, nav ? nav.nextSibling : main.firstChild);
   notice.scrollIntoView({block: 'nearest'});
 }

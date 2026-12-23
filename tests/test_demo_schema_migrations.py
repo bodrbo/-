@@ -44,8 +44,7 @@ class DemoSchemaMigrationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("Расписание рейсов", html)
-        self.assertNotIn('<nav class="sub-tabs">', html)
-        self.assertNotIn(">Экскурсии</a>", html)
+        self.assertNotIn('data-default-section="schedule"', html)
         with self.client.session_transaction() as demo_session:
             self.assertEqual(
                 demo_session.get("demo_tenant_schema_revision"),

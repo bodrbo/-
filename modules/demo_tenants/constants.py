@@ -59,7 +59,7 @@ DEMO_TOUR_STEPS = [
     },
     {
         "endpoint": "tuning_index",
-        "targets": ["[data-tour-target='tuning-subnav-orders']", "[data-tour-target='tuning-subnav-toggle']"],
+        "targets": ["[data-tour-target='tuning-subnav-orders']", "[data-tour-target='tuning-subnav-toggle']", "[data-tour-target='nav-tuning']"],
         "title": "Заказы",
         "text": (
             "В подразделе «Заказы» выдаётся полный список всех заказов — тут и "
