@@ -8,7 +8,7 @@ import datetime as dt
 
 from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
 
-from . import repository, services, zones, personal
+from . import repository, services, zones, personal, work_allocations
 
 
 def create_tuning_schedule_blueprint(
@@ -172,7 +172,13 @@ def create_tuning_schedule_blueprint(
         order_item_id = request.form.get("order_item_id", "").strip()
         order_id = request.form.get("order_id", "").strip()
 
-        if order_item_id and order_id:
+        try:
+            allocation_hours = sum(float(str(h).replace(",", ".")) for _d, _s, h in day_rows)
+            allocation_values = work_allocations.clean(db, request.form, int(order_id) if order_id else None, allocation_hours)
+        except (ValueError, TypeError) as error:
+            return respond(False, str(error), day)
+
+        if order_item_id and order_id and not allocation_values:
             try:
                 item = repository.get_order_item(db, int(order_id), int(order_item_id))
             except ValueError:
@@ -214,6 +220,7 @@ def create_tuning_schedule_blueprint(
                 extras=services.collect_extra_participants(request.form),
             )
         if success:
+            work_allocations.save(db, _task_id, allocation_values)
             # a task placed from «Входящие» leaves the inbox
             backlog_id = request.form.get("backlog_id", "").strip()
             if backlog_id.isdigit():
@@ -336,7 +343,17 @@ def create_tuning_schedule_blueprint(
             "create_assignment": create_order_assignment,
             "statuses": assignment_status_values,
         }
-        success, message = services.update_task(get_db(), task_id, request.form, hooks)
+        db = get_db()
+        task = repository.get_task(db, task_id)
+        try:
+            order_id = repository.get_assignment_order_id(db, task["assignment_id"]) if task and task["assignment_id"] else request.form.get("order_id")
+            hours = sum(float(str(h).replace(",", ".")) for h in request.form.getlist("planned_hours[]"))
+            allocations = work_allocations.clean(db, request.form, int(order_id) if order_id else None, hours)
+        except (ValueError, TypeError) as error:
+            return respond(False, str(error), day)
+        success, message = services.update_task(db, task_id, request.form, hooks)
+        if success:
+            work_allocations.save(db, task_id, allocations)
         return respond(success, message, day)
 
     @blueprint.route("/schedule/tuning/tasks/<int:task_id>/delete", methods=["POST"])

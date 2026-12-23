@@ -13354,3 +13354,11 @@ button.partner-open-price-save svg {
  .personal-schedule-picker select { font-size:16px; }
  .day-todos-toolbar { align-items:flex-start; flex-wrap:wrap; gap:10px; }
 }
+
+.work-allocations { display:grid; gap:8px; min-width:0; padding:10px; border:1px solid var(--hairline); border-radius:8px; }
+.work-allocations[hidden] { display:none; }
+.work-allocations .hint { margin:0; }
+.work-allocation-row { display:grid; grid-template-columns:minmax(0,1fr) 80px; gap:8px; align-items:center; }
+.work-allocation-row label { display:flex; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere; }
+.work-allocation-row input[type=checkbox] { width:16px !important; height:16px; flex:none; }
+.work-allocation-row > input { width:100%; min-width:0; }

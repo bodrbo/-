@@ -1193,8 +1193,11 @@ def editor_payload(db, card):
                 (assignment["item_id"], assignment["id"]),
             ).fetchall()
         ]
+    from .work_allocations import get as get_work_allocations
     return {
         "task_id": task["id"],
+        "work_allocations": get_work_allocations(db, task["id"]),
+        "work_item_id": assignment["item_id"] if assignment else None,
         "is_linked": linked,
         "board_url": board_task_url(db, task["assignment_id"]) if linked else None,
         "title": card["title"],

@@ -349,7 +349,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-23-tuning-order-currency"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-23-task-work-allocations"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -542,7 +542,8 @@ def _tuning_order_motors(db, order_id):
 def _tuning_item_assigned_labor_total(db, item_id):
     """Sum of rate x norm_hours across every non-rejected task on one work
     item — what's currently committed against its labor budget."""
-    return db.execute(
+    from modules.tuning_schedule.work_allocations import budget_delta
+    return budget_delta(db, item_id) + db.execute(
         "SELECT COALESCE(SUM(rate * norm_hours), 0) AS total "
         "FROM tuning_item_assignments WHERE item_id = ? AND assignment_status != 'rejected'",
         (item_id,),
@@ -558,6 +559,7 @@ def _apply_tuning_item_labor_budget(item):
         a["rate"] * a["norm_hours"] for a in item["assignments"]
         if a["assignment_status"] != "rejected"
     )
+    assigned_total += item.get("schedule_labor_delta", 0)
     budget = item["cost_price"]
     item["labor_assigned_total"] = assigned_total
     item["labor_budget"] = budget
@@ -607,6 +609,8 @@ def _tuning_order_items_with_assignments(db, order_id):
         # assigning another is always allowed, the admin decides when
         # a work item has enough hands on it.
         item["can_assign"] = item["status"] != "removed"
+        from modules.tuning_schedule.work_allocations import budget_delta
+        item["schedule_labor_delta"] = budget_delta(db, item["id"])
         _apply_tuning_item_labor_budget(item)
         items.append(item)
     return items

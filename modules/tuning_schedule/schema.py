@@ -148,3 +148,6 @@ def init_schema(conn):
 
     from .personal import init_schema as init_personal_schema
     init_personal_schema(conn)
+
+    from .work_allocations import init_schema as init_work_allocations
+    init_work_allocations(conn)

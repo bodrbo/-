@@ -566,6 +566,7 @@
           <option value="">Задача по проекту целиком</option>
         </select>
       </label>
+      <div id="quickWorkAllocations" class="work-allocations" hidden></div>
       </div>
 
       <label class="quick-task-field quick-task-wide"><span>Комментарий</span>
@@ -609,8 +610,9 @@
           </select>
         </label>
         <div class="quick-task-field" id="taskEditorOrderField"><span>Проект <small>необязательно</small></span>
-          {{ order_picker('taskEditorOrder', 'Без проекта — введите номер, чтобы найти') }}
+          {{ order_picker('taskEditorOrder', 'Без проекта — введите номер, чтобы найти', 'loadEditorWorkAllocations') }}
         </div>
+        <div id="editorWorkAllocations" class="work-allocations" hidden></div>
         <div class="quick-task-row task-editor-row2">
           <label class="quick-task-field" id="taskEditorRateField"><span>Ставка, ₽/ч</span>
             <input type="text" inputmode="decimal" name="rate" id="taskEditorRate">
@@ -1399,22 +1401,8 @@ function updateQuickTaskRate() {
 }
 
 function loadQuickTaskWorks(orderId) {
-  var field = document.getElementById('quickTaskWorkField');
-  var select = document.getElementById('quickTaskWork');
-  select.innerHTML = '<option value="">Задача по проекту целиком</option>';
-  field.hidden = !orderId;
-  if (!orderId) return;
-  fetch('/schedule/tuning/orders/' + orderId + '/items', {credentials: 'same-origin'})
-    .then(function (response) { return response.json(); })
-    .then(function (data) {
-      ((data && data.items) || []).forEach(function (item) {
-        var option = document.createElement('option');
-        option.value = item.id;
-        option.textContent = item.work_name;
-        select.appendChild(option);
-      });
-    })
-    .catch(function () {});
+  document.getElementById('quickTaskWorkField').hidden = true;
+  if (window.TaskWorkAllocations) window.TaskWorkAllocations.load('quick', orderId, []);
 }
 
 document.querySelectorAll('[data-quick-close]').forEach(function (element) {
@@ -1670,6 +1658,7 @@ function openTaskEditor(card, event, fromButton) {
     + ' (у каждого своя задача — открывайте её отдельно).';
   syncTaskEditorRate();
   var modal = document.getElementById('taskEditorModal');
+  if (window.TaskWorkAllocations) window.TaskWorkAllocations.load('editor', task.order_id, task.work_allocations.length ? task.work_allocations : (task.work_item_id ? [{item_id:task.work_item_id,share:1}] : []));
   modal.hidden = false;
   document.body.classList.add('schedule-modal-open');
   setTimeout(function () { (task.is_linked ? employee : name).focus(); }, 20);
@@ -1743,5 +1732,6 @@ document.querySelectorAll('.tuning-calendar-column').forEach(function (column) {
 </script>
 <script id="tuning-column-preferences" type="application/json">{{ tuning_column_preferences|tojson }}</script>
 <script src="{{ url_for('static', filename='tuning-column-order.js') }}" defer></script>
+<script src="{{ url_for('static', filename='tuning-work-allocations.js') }}" defer></script>
 </body>
 </html>
