@@ -1388,16 +1388,16 @@ def delete_task(db, task_id, revoke_order_assignment, *, commit=True):
     """Removes a task from the schedule. An order task is revoked from its
     employee exactly as on the order board (its payout is deleted and they
     are told; refused when materials were written off against it); a free
-    task goes away with its days and reminders, unless it was already paid."""
+    task goes away with its days, reminders and all its payroll entries."""
     task = repository.get_task(db, task_id)
     if task is None:
         return False, "Задача уже удалена."
     if task["assignment_id"] is not None:
         return revoke_order_assignment(db, task["assignment_id"])
-    if task["entry_id"] or any(m["entry_id"] for m in repository.list_task_members(db, task_id)):
-        return False, (
-            "Задача уже оплачена — сначала удалите выплату на странице «Зарплаты», затем саму задачу."
-        )
+    entry_ids = {task["entry_id"]}
+    entry_ids.update(m["entry_id"] for m in repository.list_task_members(db, task_id))
+    for entry_id in entry_ids - {None}:
+        db.execute("DELETE FROM entries WHERE id = ?", (entry_id,))
     repository.delete_task_reminders(db, task_id)
     repository.delete_task(db, task_id, commit=commit)
     return True, f"Задача «{task['title']}» удалена."

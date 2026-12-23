@@ -1528,13 +1528,15 @@ class TuningScheduleTaskEditorTests(_TuningScheduleFixture, unittest.TestCase):
                 "SELECT COUNT(*) FROM tuning_task_reminders WHERE schedule_task_id = ?",
                 (task["id"],)).fetchone()[0], 0)
 
-    def test_a_paid_free_task_is_not_deleted(self):
+    def test_a_paid_free_task_is_deleted_with_its_payout(self):
         task = self.make_free()
         self.save(task["id"], status="done")
         self.client.post(f"/schedule/tuning/tasks/{task['id']}/delete", data={"return_date": self.DAY})
-        self.assertEqual(self.notice()["type"], "error")
-        self.assertIn("оплачена", self.notice()["message"])
-        self.assertIsNotNone(self.task())
+        self.assertEqual(self.notice()["type"], "success")
+        self.assertIsNone(self.task())
+        with application_module.app.app_context():
+            self.assertEqual(application_module.get_db().execute(
+                "SELECT COUNT(*) FROM entries WHERE employee = ?", (self.EMPLOYEE_A,)).fetchone()[0], 0)
 
     def test_deleting_an_order_task_revokes_it_on_the_board_too(self):
         task = self.make_linked()
@@ -1984,7 +1986,7 @@ class TuningScheduleSeveralPeopleTests(_TuningScheduleFixture, unittest.TestCase
         self.assertIsNone(self.task())
         self.assertEqual(self.members(task["id"]), [])
 
-    def test_a_task_paid_to_a_member_is_not_deleted(self):
+    def test_a_task_paid_only_to_a_member_is_deleted_with_member_payout(self):
         self.create(extras=[(self.EMPLOYEE_B, 120)])
         task = self.task()
         self.save(task["id"], status="done", extras=[(self.EMPLOYEE_B, 120)])
@@ -1993,8 +1995,10 @@ class TuningScheduleSeveralPeopleTests(_TuningScheduleFixture, unittest.TestCase
             db.execute("UPDATE tuning_schedule_tasks SET entry_id = NULL WHERE id = ?", (task["id"],))
             db.commit()
         self.client.post(f"/schedule/tuning/tasks/{task['id']}/delete", data={"return_date": self.DAY})
-        self.assertIsNotNone(self.task())
-        self.assertEqual(self.notice()["type"], "error")
+        self.assertIsNone(self.task())
+        self.assertEqual(self.notice()["type"], "success")
+        self.assertEqual(self.entries(self.EMPLOYEE_B), [])
+        self.assertEqual(self.entries(self.EMPLOYEE_A), [200])  # unlinked entries are untouched
 
     # ---- moving cards
 

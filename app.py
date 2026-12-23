@@ -15532,8 +15532,7 @@ def _revoke_tuning_assignment(db, assignment_id):
         ).fetchall()
     ]
     for task_id in schedule_task_ids:
-        db.execute("DELETE FROM tuning_schedule_task_days WHERE task_id = ?", (task_id,))
-        db.execute("DELETE FROM tuning_schedule_tasks WHERE id = ?", (task_id,))
+        tuning_schedule_repository.delete_task(db, task_id, commit=False)
     payout_removed = None
     if assignment["entry_id"]:
         entry = db.execute(

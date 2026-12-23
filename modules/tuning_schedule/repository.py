@@ -164,6 +164,7 @@ def set_task_day_hours(db, day_id, planned_hours):
 
 
 def delete_task(db, task_id, *, commit=True):
+    db.execute("DELETE FROM tuning_schedule_work_allocations WHERE task_id = ?", (task_id,))
     db.execute("DELETE FROM tuning_schedule_task_members WHERE task_id = ?", (task_id,))
     db.execute("DELETE FROM tuning_schedule_task_days WHERE task_id = ?", (task_id,))
     db.execute("DELETE FROM tuning_schedule_tasks WHERE id = ?", (task_id,))

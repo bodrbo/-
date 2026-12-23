@@ -61,3 +61,26 @@ class WorkAllocationTests(_TuningScheduleFixture, unittest.TestCase):
         foreign=self.form();foreign.setlist('order_item_ids[]',['999999'])
         self.assertEqual(self.client.post('/schedule/tuning/tasks',data=foreign,headers={'X-Requested-With':'XMLHttpRequest'}).status_code,400)
         self.assertEqual(self.cards(self.EMPLOYEE_A),[])
+
+    def test_deleting_paid_shared_task_removes_all_payouts_and_allocations(self):
+        task=self.create()
+        with m.app.app_context():
+            db=m.get_db()
+            db.execute("INSERT INTO tuning_schedule_task_members(task_id,employee_name,rate,hours) VALUES (?,?,500,2)",(task,self.EMPLOYEE_B))
+            db.commit()
+        self.client.post(f'/schedule/tuning/tasks/{task}/status',json={'status':'done'})
+        with m.app.app_context():
+            db=m.get_db()
+            ids=[db.execute('SELECT entry_id FROM tuning_schedule_tasks WHERE id=?',(task,)).fetchone()[0],
+                 db.execute('SELECT entry_id FROM tuning_schedule_task_members WHERE task_id=?',(task,)).fetchone()[0]]
+            self.assertTrue(all(ids))
+        response=self.client.post(f'/schedule/tuning/tasks/{task}/delete',headers={'X-Requested-With':'XMLHttpRequest'})
+        self.assertEqual(response.status_code,200)
+        self.assertTrue(response.json['ok'])
+        with m.app.app_context():
+            db=m.get_db()
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM entries WHERE id IN (?,?)',ids).fetchone()[0],0)
+            for table in ('tuning_schedule_tasks','tuning_schedule_task_members','tuning_schedule_task_days','tuning_schedule_work_allocations'):
+                key='id' if table=='tuning_schedule_tasks' else 'task_id'
+                self.assertEqual(db.execute(f'SELECT COUNT(*) FROM {table} WHERE {key}=?',(task,)).fetchone()[0],0)
+        self.assertEqual(self.budget(),[0,0])
