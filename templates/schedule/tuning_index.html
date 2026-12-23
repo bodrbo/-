@@ -80,18 +80,30 @@
   <p class="alert{{ ' success' if notice.type == 'success' }}" role="status">{{ notice.message }}</p>
   {% endif %}
 
+  <div class="personal-schedule-toolbar">
+    <label>Расписание сотрудника
+      <select aria-label="Расписание сотрудника" onchange='location.href = {{ url_for("tuning_schedule.index")|tojson }} + "?date={{ day.isoformat() }}" + (this.value ? "&employee=" + this.value : "") + "&view={{ personal_mode }}"'>
+        <option value="">Все сотрудники</option>
+        {% for employee in crew %}<option value="{{ employee.id }}"{{ ' selected' if person and person.id == employee.id }}>{{ employee.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if person %}
+    <h2>{{ person.name }}</h2>
+    <nav class="sub-tabs"><a class="{{ 'active' if personal_mode == 'calendar' }}" href="{{ url_for('tuning_schedule.index',date=day.isoformat(),employee=person.id) }}">Календарь</a><a class="{{ 'active' if personal_mode == 'todos' }}" href="{{ url_for('tuning_schedule.index',date=day.isoformat(),employee=person.id,view='todos') }}">Список дел</a></nav>
+    {% endif %}
+  </div>
   <section class="tuning-flat">
     <div class="tuning-calendar-heading">
       <div class="schedule-date-controls">
-        <a class="btn-secondary" href="{{ url_for('tuning_schedule.index', date=today) }}">Сегодня</a>
+        <a class="btn-secondary" href="{{ url_for('tuning_schedule.index', date=today, employee=person.id if person else None, view=personal_mode) }}">Сегодня</a>
         <div class="schedule-stepper">
-          <a href="{{ url_for('tuning_schedule.index', date=previous_day) }}" aria-label="Предыдущий день">‹</a>
-          <a href="{{ url_for('tuning_schedule.index', date=next_day) }}" aria-label="Следующий день">›</a>
+          <a href="{{ url_for('tuning_schedule.index', date=previous_day, employee=person.id if person else None, view=personal_mode) }}" aria-label="Предыдущий день">‹</a>
+          <a href="{{ url_for('tuning_schedule.index', date=next_day, employee=person.id if person else None, view=personal_mode) }}" aria-label="Следующий день">›</a>
         </div>
         <label class="schedule-date-picker">
           <span>{{ day_label }}</span>
           <input type="date" value="{{ day.isoformat() }}" aria-label="Выбрать дату"
-                 onchange='location.href = {{ url_for("tuning_schedule.index")|tojson }} + "?date=" + this.value'>
+                 onchange='location.href = {{ url_for("tuning_schedule.index")|tojson }} + "?date=" + this.value + {{ ('&employee=' ~ person.id ~ '&view=' ~ personal_mode if person else '')|tojson }}'>
         </label>
       </div>
       <div class="tuning-calendar-tools">
@@ -107,7 +119,9 @@
       </button>
       </div>
     </div>
-    {% if day_crew %}
+    {% if personal_mode == 'todos' %}
+      {% include 'schedule/_tuning_day_todos.html' %}
+    {% elif day_crew %}
     <div class="tuning-calendar-board">
       <div class="tuning-calendar-board-scroll">
         <div class="tuning-calendar-inner" data-day="{{ day.isoformat() }}"
@@ -123,7 +137,7 @@
               {% endif %}
               {% set total = day_totals.get(employee.name) %}
               <div>
-                <strong>{{ employee.name }}</strong><small>{{ employee.position_label }}</small>
+                <strong><a class="tuning-person-link" href="{{ url_for('tuning_schedule.index',date=day.isoformat(),employee=employee.id) }}" title="Открыть расписание сотрудника">{{ employee.name }}</a></strong><small>{{ employee.position_label }}</small>
                 <small class="tuning-calendar-day-total{{ ' is-empty' if not total or not total.tasks }}"
                        title="Нормочасы по задачам на этот день{{ ' и потенциальный заработок по ним' if total and total.earnings }}">
                   {% if total and total.tasks %}{{ ('%g'|format(total.hours)).replace('.', ',') }} ч{% if total.earnings %} · {{ total.earnings|money }} ₽{% endif %}{% else %}Нет задач{% endif %}
@@ -1021,6 +1035,9 @@ document.querySelectorAll('form[data-ajax-task-form]').forEach(function (form) {
     }).then(function (result) {
       if (result.ok && result.data && result.data.ok) {
         var url = new URL(result.data.redirect || window.location.href, window.location.href);
+        var personalEmployee = new URL(window.location.href).searchParams.get('employee');
+        if (personalEmployee) url.searchParams.set('employee', personalEmployee);
+
         // a form of the inbox (or a draft being placed) keeps the panel open after the reload
         if (form.hasAttribute('data-reopen-inbox')
             || (form.id === 'quickTaskForm' && document.getElementById('quickTaskBacklogId').value !== '')) {

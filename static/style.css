@@ -13307,3 +13307,35 @@ button.partner-open-price-save svg {
 .tuning-calendar-head[draggable=true] { cursor: grab; user-select: none; }
 .tuning-calendar-head.is-column-source { opacity: .45; cursor: grabbing; }
 .tuning-calendar-head.is-column-target { box-shadow: inset 0 0 0 3px var(--brass); background: #fff3da; }
+
+.personal-schedule-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+.personal-schedule-toolbar label { display:grid; gap:4px; font-size:12px; }
+.personal-schedule-toolbar h2 { margin:0; font-size:18px; }
+.personal-schedule-toolbar .sub-tabs { margin:0; }
+.tuning-person-link { color:inherit; text-decoration:none; }
+.tuning-person-link:hover { text-decoration:underline; }
+.day-todos-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+.day-todo-card { display:flex; align-items:center; gap:16px; padding:16px; margin-bottom:10px; background:var(--paper); border:1px solid var(--hairline); border-radius:10px; }
+.day-todo-card > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.day-todo-card strong,.day-todo-card small { display:block; }
+.day-todo-card p { margin:6px 0 0; white-space:pre-wrap; }
+.day-todo-card.is-timed { border-left:5px solid var(--brass); }
+.day-todo-card.is-done { background:#e5f2e9; }
+.day-todo-time { display:inline-block; margin-top:6px; padding:3px 8px; border-radius:5px; background:#fff1d2; font-weight:700; }
+.day-todo-status { display:grid; gap:4px; font-size:12px; }
+#dayTodoModal { align-items:start; overflow-y:auto; }
+.day-todo-dialog { width:min(580px,100%); max-height:none; margin:auto; overflow:visible; }
+.day-todo-form { display:grid; gap:12px; padding:18px; }
+.day-todo-form label { display:grid; gap:5px; min-width:0; }
+.day-todo-form fieldset { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; min-width:0; border:1px solid var(--hairline); }
+.day-todo-form input,.day-todo-form select,.day-todo-form textarea { width:100%; min-width:0; box-sizing:border-box; }
+@media(max-width:720px) {
+ .day-todo-card { flex-wrap:wrap; }
+ .day-todo-card > div { flex-basis:100%; }
+ .day-todo-form fieldset { grid-template-columns:minmax(0,1fr); }
+ #dayTodoModal { display:flex; padding:8px; height:100dvh; box-sizing:border-box; }
+ #dayTodoModal[hidden] { display:none; }
+ .day-todo-dialog { max-height:100%; overflow-y:auto; margin:0; }
+ .day-todo-dialog > * { flex-shrink:0; }
+ .day-todo-form input,.day-todo-form select,.day-todo-form textarea { font-size:16px; }
+}

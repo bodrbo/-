@@ -1,0 +1,35 @@
+<div class="day-todos">
+  <div class="day-todos-toolbar"><h2>Дела на {{ day_label }}</h2><button type="button" onclick="openDayTodo()">Добавить дело</button></div>
+  {% for todo in day_todos %}
+  <article class="day-todo-card{{ ' is-timed' if todo.start_time }}{{ ' is-done' if todo.status == 'done' }}" data-todo-id="{{ todo.id }}">
+    <div><strong>{{ todo.title }}</strong>{% if todo.start_time %}<span class="day-todo-time">{{ todo.start_time }} · {{ todo.planned_hours|float|round(2) }} ч</span>{% else %}<small>Без времени</small>{% endif %}
+    {% if todo.comment %}<p>{{ todo.comment }}</p>{% endif %}</div>
+    <label class="day-todo-status">Статус<select aria-label="Статус дела {{ todo.title }}" onchange="changeDayTodoStatus(this, {{ todo.id }})" data-saved="{{ todo.status }}">
+      {% for status in assignment_statuses %}<option value="{{ status.value }}"{{ ' selected' if status.value == todo.status }}>{{ status.label }}</option>{% endfor %}
+    </select></label>
+    <button type="button" class="btn-secondary" onclick="openDayTodo({{ todo.id }})">Время / перенос / правка</button>
+  </article>
+  {% else %}<p class="hint">На этот день дел пока нет. Добавьте то, что нужно сделать сегодня — время можно назначить позже.</p>{% endfor %}
+</div>
+<div class="schedule-modal" id="dayTodoModal" hidden>
+  <div class="schedule-modal-backdrop" data-todo-close></div>
+  <section class="schedule-modal-card day-todo-dialog" role="dialog" aria-modal="true" aria-labelledby="dayTodoTitle">
+    <header class="schedule-modal-header"><h2 id="dayTodoTitle">Дело на день</h2><button type="button" class="schedule-modal-close" data-todo-close aria-label="Закрыть">×</button></header>
+    <form id="dayTodoForm" class="day-todo-form">
+      <p id="dayTodoError" class="alert" role="alert" hidden></p>
+      <label>Что сделать<input name="title" maxlength="200" required></label>
+      <label>Исполнитель<select name="employee_name" required>{% for employee in crew %}<option value="{{ employee.name }}">{{ employee.name }}</option>{% endfor %}</select></label>
+      <label>Дата<input type="date" name="work_date" required></label>
+      <label>Комментарий<textarea name="comment" rows="2" maxlength="2000"></textarea></label>
+      <fieldset><legend>Назначить время <small>необязательно</small></legend>
+        <label>Начало<input type="time" name="start_time"></label>
+        <label>Часы<input type="text" inputmode="decimal" name="planned_hours" placeholder="Например: 1,5"></label>
+        <label>Ставка, ₽/ч<input type="text" inputmode="decimal" name="rate" placeholder="Без начисления, если пусто"></label>
+      </fieldset>
+      <p class="hint">После назначения времени дело остаётся в этом списке и появляется в календаре. Для переноса выберите другую дату или исполнителя. Запланированное дело переносится вместе со временем.</p>
+      <div class="quick-task-actions"><button type="submit">Сохранить</button><button type="button" class="btn-secondary" data-todo-close>Отмена</button></div>
+    </form>
+  </section>
+</div>
+<script id="day-todos-data" type="application/json">{{ {'items':day_todos, 'employee':person.name, 'day':day.isoformat(), 'create_url':url_for('tuning_schedule.create_day_todo')}|tojson }}</script>
+<script src="{{ url_for('static', filename='tuning-day-todos.js') }}" defer></script>

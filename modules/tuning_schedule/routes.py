@@ -8,7 +8,7 @@ import datetime as dt
 
 from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
 
-from . import repository, services, zones
+from . import repository, services, zones, personal
 
 
 def create_tuning_schedule_blueprint(
@@ -70,6 +70,12 @@ def create_tuning_schedule_blueprint(
         context = services.day_view(db, day)
         for employee in context["crew"]:
             employee["avatar_url"] = avatar_url(employee["name"])
+        person_id = request.args.get("employee", type=int)
+        person = next((e for e in context["crew"] if e["id"] == person_id), None)
+        personal_mode = "todos" if person and request.args.get("view") == "todos" else "calendar"
+        if person:
+            context["day_crew"] = [person]
+            context["leftover_tasks"] = [t for t in context["leftover_tasks"] if t["employee_name"] == person["name"]]
         calendar = services.calendar_view(db, day, context["day_crew"])
         linkable_orders = repository.list_linkable_orders(db)
         return render_template(
@@ -85,6 +91,8 @@ def create_tuning_schedule_blueprint(
             today=dt.date.today().isoformat(),
             linkable_orders=linkable_orders,
             backlog=services.backlog_view(db, linkable_orders),
+            person=person, personal_mode=personal_mode,
+            day_todos=personal.list_todos(db, person["name"], day.isoformat()) if person else [],
             zone_categories=zones.categories(db),
             day_zones=zones.day_zones(db, day.isoformat()),
             order_status_labels=order_status_labels or {},
@@ -378,4 +386,10 @@ def create_tuning_schedule_blueprint(
         return redirect_to_day(day)
 
     zones.register_routes(blueprint, get_db, manage_required)
+    personal.register_routes(blueprint, get_db, manage_required, {
+        "reassign": reassign_order_assignment or (lambda *_args: (False, "Передача недоступна.")),
+        "terms": update_order_assignment_terms or (lambda *_args: (False, "Изменение недоступно.")),
+        "update_status": update_order_assignment_status, "pay_free_task": pay_free_task,
+        "create_assignment": create_order_assignment, "statuses": assignment_status_values,
+    })
     return blueprint
