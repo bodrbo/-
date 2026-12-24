@@ -56,7 +56,8 @@
   <button type="button" class="btn-secondary work-variant-trigger" aria-label="Тип работы и варианты">Обычная ▾</button>
   <select class="work-variant-choice hidden" aria-label="Выбранный вариант работы"></select>
   {% if edit_order and edit_order.source == 'subcontract_request' %}
-  <span class="subcontract-price-field subcontract-closed-price">
+  <span class="subcontract-price-field subcontract-closed-price"
+        data-cost="{{ item.partner_price if item and item.partner_price is not none else '' }}">
     <small>Закрытая цена</small>
     <strong class="{{ 'work-price-pending' if not item or item.partner_price is none }}">{{ (item.partner_price|money ~ ' ₽') if item and item.partner_price is not none else 'Ждёт расчёта' }}</strong>
   </span>
@@ -1223,6 +1224,13 @@
             <span class="k">Итого к оплате</span>
             <span class="v" id="order-total">0 ₽</span>
           </div>
+          {% if edit_order %}
+          <div class="panel total-card">
+            <span class="k">План. маржа</span>
+            <span class="v" id="order-planned-margin">—</span>
+            <span class="field-context" id="order-planned-margin-note">Итого после скидок за вычетом себестоимости</span>
+          </div>
+          {% endif %}
         </div>
       </div>
 
@@ -2075,17 +2083,29 @@ function updateOrderTotal() {
   // wrong compared to the actually-saved order total.
   var goodsSubtotal = {{ goods_subtotal|default(0) }};
   var workSubtotal = 0;
+  var costTotal = {{ goods_cost_total|default(0)|tojson }};
+  var missingCost = false;
   document.querySelectorAll('#work-container .work-row').forEach(function (row) {
     // a work taken off the order ("Задача снята") stays in the list for the
     // record but is not part of what the client owes
     if (row.dataset.removed === '1') return;
     var directInput = row.querySelector('.work-direct-price');
     if (directInput) {
-      workSubtotal += parseFloat((directInput.value || '').replace(/\s/g, '').replace(',', '.')) || 0;
+      var directPrice = directInput.value.trim();
+      workSubtotal += parseFloat(directPrice.replace(/\s/g, '').replace(',', '.')) || 0;
+      if (directPrice) {
+        var partnerCost = row.querySelector('.subcontract-closed-price').dataset.cost;
+        if (partnerCost === '') missingCost = true;
+        else costTotal += Number(partnerCost);
+      }
       return;
     }
     var span = row.querySelector('.work-price');
     workSubtotal += span ? (parseFloat(span.getAttribute('data-value')) || 0) : 0;
+    var workCost = row.querySelector('.work-cost');
+    if (workCost && span && !span.classList.contains('work-price-pending')) {
+      costTotal += parseFloat(workCost.value.trim().replace(',', '.')) || 0;
+    }
   });
   var subtotal = workSubtotal + goodsSubtotal;
   var discountInput = document.getElementById('discount_value');
@@ -2098,6 +2118,15 @@ function updateOrderTotal() {
   document.getElementById('order-goods-subtotal').textContent = goodsSubtotal.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₽';
   document.getElementById('order-discount-amount').textContent = discountAmount.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₽';
   document.getElementById('order-total').textContent = total.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₽';
+  var margin = document.getElementById('order-planned-margin');
+  if (margin) {
+    var plannedMargin = total - costTotal;
+    margin.textContent = missingCost ? '—' :
+      plannedMargin.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₽';
+    document.getElementById('order-planned-margin-note').textContent = missingCost
+      ? 'Укажите закрытую цену субподряда'
+      : 'Итого после скидок за вычетом себестоимости';
+  }
 }
 
 // Picking a catalog product prefills its catalog price; the admin may

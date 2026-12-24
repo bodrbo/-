@@ -13801,6 +13801,7 @@ def edit_tuning_order(order_id):
             assignable_employees=assignable_employees,
             assignable_partners=assignable_partners,
             goods=goods, goods_subtotal=goods_subtotal, work_subtotal=work_subtotal,
+            goods_cost_total=sum(g["quantity"] * g["cost_price"] for g in goods),
             catalog_products=catalog_products,
             goods_warehouses=supply_warehouses_list,
             cost_units=SUPPLY_COST_UNITS,
