@@ -10,6 +10,9 @@ def init_schema(db):
     db.execute('''CREATE TABLE IF NOT EXISTS tuning_schedule_day_todos (
         task_id INTEGER PRIMARY KEY, work_date TEXT NOT NULL)''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_tuning_day_todos_date ON tuning_schedule_day_todos(work_date)')
+    db.execute('''CREATE TABLE IF NOT EXISTS tuning_schedule_todo_order (
+        task_id INTEGER NOT NULL, employee_name TEXT NOT NULL, work_date TEXT NOT NULL,
+        position INTEGER NOT NULL, PRIMARY KEY(task_id,employee_name,work_date))''')
 
 
 def list_todos(db, employee_name, day):
@@ -20,8 +23,31 @@ def list_todos(db, employee_name, day):
         FROM tuning_schedule_day_todos todo
         JOIN tuning_schedule_tasks t ON t.id=todo.task_id
         LEFT JOIN tuning_schedule_task_days d ON d.task_id=t.id
+        LEFT JOIN tuning_schedule_todo_order ordering ON ordering.task_id=t.id
+            AND ordering.employee_name=t.employee_name
+            AND ordering.work_date=COALESCE(d.work_date,todo.work_date)
         WHERE t.employee_name=? AND COALESCE(d.work_date,todo.work_date)=?
-        ORDER BY d.start_time IS NULL, d.start_time, t.id''',(employee_name,day))]
+        ORDER BY ordering.position IS NULL, ordering.position, d.start_time IS NULL, d.start_time, t.id''',(employee_name,day))]
+
+
+def reorder_todos(db, data):
+    name = data.get('employee_name')
+    try:
+        day = dt.date.fromisoformat(str(data.get('work_date'))).isoformat()
+    except (ValueError, TypeError):
+        raise ValueError('Укажите дату списка дел.')
+    if name not in {e['name'] for e in repository.list_tuning_crew_employees(db)}:
+        raise ValueError('Выберите сотрудника.')
+    ids = data.get('task_ids')
+    if not isinstance(ids, list) or any(type(i) is not int for i in ids):
+        raise ValueError('Некорректный порядок дел.')
+    actual = {t['id'] for t in list_todos(db, name, day)}
+    if len(ids) != len(actual) or set(ids) != actual:
+        raise ValueError('Список дел изменился. Обновите страницу и повторите перетаскивание.')
+    with db:
+        db.execute('DELETE FROM tuning_schedule_todo_order WHERE employee_name=? AND work_date=?', (name, day))
+        db.executemany('INSERT INTO tuning_schedule_todo_order(task_id,employee_name,work_date,position) VALUES (?,?,?,?)',
+                       [(task_id, name, day, i) for i, task_id in enumerate(ids)])
 
 
 def save_todo(db, data, hooks, task_id=None):
@@ -82,6 +108,18 @@ def save_todo(db, data, hooks, task_id=None):
 
 
 def register_routes(bp,get_db,manage_required,hooks):
+    @bp.route('/schedule/tuning/day-todos/reorder', methods=['POST'])
+    @manage_required
+    def reorder_day_todos():
+        try:
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                raise ValueError('Некорректный порядок дел.')
+            reorder_todos(get_db(), data)
+            return jsonify(ok=True)
+        except ValueError as error:
+            return jsonify(ok=False, message=str(error)), 400
+
     @bp.route('/schedule/tuning/day-todos',methods=['POST'])
     @manage_required
     def create_day_todo():

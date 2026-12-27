@@ -1,7 +1,12 @@
 <div class="day-todos">
   <div class="day-todos-toolbar"><h2>Дела на {{ day_label }}</h2><button type="button" class="btn-add day-todo-add" onclick="openDayTodo()">Добавить дело</button></div>
+  <p class="hint day-todo-order-hint">Перетащите дело за ручку слева, чтобы изменить порядок. С клавиатуры — стрелками вверх и вниз на ручке.</p>
+  <p id="dayTodoOrderNotice" class="hint" role="status" aria-live="polite"></p>
+  <div id="dayTodoList" role="list" aria-label="Дела на день">
   {% for todo in day_todos %}
-  <article class="day-todo-card{{ ' is-timed' if todo.start_time }}{{ ' is-done' if todo.status == 'done' }}" data-todo-id="{{ todo.id }}">
+  <article role="listitem" class="day-todo-card status-{{ todo.status }}{{ ' is-timed' if todo.start_time }}{{ ' is-done' if todo.status == 'done' }}" data-todo-id="{{ todo.id }}">
+    <button type="button" class="day-todo-drag" aria-label="Изменить порядок: {{ todo.title }}" title="Перетащить; стрелки вверх и вниз — изменить порядок"><span aria-hidden="true">⠿</span></button>
+    <span class="day-todo-number" aria-label="Номер дела">{{ loop.index }}</span>
     <div><strong>{{ todo.title }}</strong>{% if todo.start_time %}<span class="day-todo-time">{{ todo.start_time }} · {{ todo.planned_hours|float|round(2) }} ч</span>{% else %}<small>Без времени</small>{% endif %}
     {% if todo.comment %}<p>{{ todo.comment }}</p>{% endif %}</div>
     <label class="day-todo-status">Статус<select aria-label="Статус дела {{ todo.title }}" onchange="changeDayTodoStatus(this, {{ todo.id }})" data-saved="{{ todo.status }}">
@@ -10,6 +15,7 @@
     <button type="button" class="btn-secondary" onclick="openDayTodo({{ todo.id }})">Время / перенос / правка</button>
   </article>
   {% else %}<p class="hint">На этот день дел пока нет. Добавьте то, что нужно сделать сегодня — время можно назначить позже.</p>{% endfor %}
+  </div>
 </div>
 <div class="schedule-modal" id="dayTodoModal" hidden>
   <div class="schedule-modal-backdrop" data-todo-close></div>
@@ -31,5 +37,5 @@
     </form>
   </section>
 </div>
-<script id="day-todos-data" type="application/json">{{ {'items':day_todos, 'employee':person.name, 'day':day.isoformat(), 'create_url':url_for('tuning_schedule.create_day_todo')}|tojson }}</script>
+<script id="day-todos-data" type="application/json">{{ {'items':day_todos, 'employee':person.name, 'day':day.isoformat(), 'create_url':url_for('tuning_schedule.create_day_todo'), 'reorder_url':url_for('tuning_schedule.reorder_day_todos')}|tojson }}</script>
 <script src="{{ url_for('static', filename='tuning-day-todos.js') }}" defer></script>

@@ -10,7 +10,7 @@ class PersonalDayTests(_TuningScheduleFixture, unittest.TestCase):
         self.put_on_shift(self.EMPLOYEE_A,'09:00','18:00')
         self.put_on_shift(self.EMPLOYEE_B,'09:00','18:00')
         with m.app.app_context():
-            db=m.get_db();db.execute('DELETE FROM tuning_schedule_day_todos');db.commit()
+            db=m.get_db();db.execute('DELETE FROM tuning_schedule_todo_order');db.execute('DELETE FROM tuning_schedule_day_todos');db.commit()
 
     def data(self,**changes):
         data=dict(title='Сегодня проверить мотор',employee_name=self.EMPLOYEE_A,work_date=self.DAY)
@@ -84,3 +84,55 @@ class PersonalDayTests(_TuningScheduleFixture, unittest.TestCase):
         response=self.client.post(f'/schedule/tuning/day-todos/{task}',json=self.data(start_time='13:00',planned_hours=1))
         self.assertEqual(response.status_code,400)
         self.assertIsNone(self.todos()[0]['start_time'])
+
+    def reorder(self, ids, **changes):
+        data=dict(employee_name=self.EMPLOYEE_A,work_date=self.DAY,task_ids=ids)
+        data.update(changes)
+        return self.client.post('/schedule/tuning/day-todos/reorder',json=data)
+
+    def test_order_is_saved_across_sessions_and_edits(self):
+        first=self.create(title='Первое')
+        second=self.create(title='Второе',start_time='11:00',planned_hours=1)
+        self.assertEqual(self.reorder([first,second]).status_code,200)
+        self.assertEqual([t['id'] for t in self.todos()],[first,second])
+        self.client.post(f'/schedule/tuning/tasks/{first}/status',json={'status':'done'})
+        self.client.post(f'/schedule/tuning/day-todos/{second}',json=self.data(title='Правка',start_time='12:00',planned_hours=1))
+        self.assertEqual([t['id'] for t in self.todos()],[first,second])
+        other=m.app.test_client()
+        with other.session_transaction() as session:
+            session['admin_id']=1;session['admin_name']='Администратор'
+        page=other.get(f'/schedule/tuning?date={self.DAY}&employee={self.employee_id(self.EMPLOYEE_A)}&view=todos').get_data(as_text=True)
+        self.assertLess(page.index(f'data-todo-id="{first}"'),page.index(f'data-todo-id="{second}"'))
+        self.assertIn('status-done',page)
+        self.assertIn('aria-label="Номер дела">1</span>',page)
+        self.assertIn('aria-label="Номер дела">2</span>',page)
+        third=self.create(title='Новое')
+        self.assertEqual([t['id'] for t in self.todos()],[first,second,third])
+
+    def test_order_is_scoped_to_employee_and_day_and_rejects_stale_list(self):
+        first=self.create();second=self.create(title='Второе')
+        foreign=self.create(employee_name=self.EMPLOYEE_B)
+        tomorrow=self.create(work_date='2026-10-13')
+        self.assertEqual(self.reorder([second,first]).status_code,200)
+        for ids in ([first],[first,first],[first,foreign],[first,tomorrow],[str(first),str(second)]):
+            self.assertEqual(self.reorder(ids).status_code,400)
+        self.assertEqual(self.reorder([first,second],work_date='bad').status_code,400)
+        self.assertEqual([t['id'] for t in self.todos()],[second,first])
+        self.assertEqual(self.todos(self.EMPLOYEE_B)[0]['id'],foreign)
+        self.assertEqual(self.todos(day='2026-10-13')[0]['id'],tomorrow)
+
+    def test_delete_removes_order_and_todo_metadata(self):
+        first=self.create();second=self.create(title='Второе')
+        self.reorder([second,first])
+        self.client.post(f'/schedule/tuning/tasks/{second}/delete')
+        self.assertEqual([t['id'] for t in self.todos()],[first])
+        with m.app.app_context():
+            db=m.get_db()
+            for table in ('tuning_schedule_todo_order','tuning_schedule_day_todos'):
+                self.assertEqual(db.execute(f'SELECT COUNT(*) FROM {table} WHERE task_id=?',(second,)).fetchone()[0],0)
+        self.assertEqual(self.reorder([first]).status_code,200)
+
+    def test_reorder_requires_manager_access(self):
+        task=self.create()
+        with self.client.session_transaction() as session: session.clear()
+        self.assertEqual(self.reorder([task]).status_code,302)

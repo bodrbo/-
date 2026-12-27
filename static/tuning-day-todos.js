@@ -28,8 +28,76 @@
   window.changeDayTodoStatus=async function(select,id){
     var old=select.dataset.saved;select.disabled=true;
     try{await post('/schedule/tuning/tasks/'+id+'/status',{status:select.value});select.dataset.saved=select.value;
-      document.querySelector('[data-todo-id="'+id+'"]').classList.toggle('is-done',select.value==='done');
+      var card=document.querySelector('[data-todo-id="'+id+'"]');
+      ['pending','accepted','in_progress','done','rejected'].forEach(function(status){card.classList.toggle('status-'+status,status===select.value);});
+      card.classList.toggle('is-done',select.value==='done');
       var item=config.items.find(function(t){return t.id===id;});if(item)item.status=select.value;
     }catch(e){select.value=old;showTuningNotice(e.message,false);}finally{select.disabled=false;}
   };
+
+  var list=document.getElementById('dayTodoList'),orderSaving=false,drag=null,scrollFrame=0;
+  var orderNotice=document.getElementById('dayTodoOrderNotice');
+  function cards(){return Array.from(list.querySelectorAll('[data-todo-id]'));}
+  function renumber(){cards().forEach(function(card,i){card.querySelector('.day-todo-number').textContent=i+1;});}
+  async function saveOrder(before,focusHandle){
+    var after=cards();
+    if(after.every(function(card,i){return card===before[i];}))return;
+    orderSaving=true;list.setAttribute('aria-busy','true');
+    list.querySelectorAll('.day-todo-drag').forEach(function(b){b.disabled=true;});
+    orderNotice.textContent='Сохраняем порядок…';
+    try{
+      await post(config.reorder_url,{employee_name:config.employee,work_date:config.day,
+        task_ids:after.map(function(card){return Number(card.dataset.todoId);})});
+      orderNotice.textContent='Порядок сохранён.';
+    }catch(e){before.forEach(function(card){list.appendChild(card);});renumber();orderNotice.textContent=e.message;showTuningNotice(e.message,false);}
+    finally{orderSaving=false;list.removeAttribute('aria-busy');list.querySelectorAll('.day-todo-drag').forEach(function(b){b.disabled=false;});if(focusHandle)focusHandle.focus();}
+  }
+  function placeAtPointer(){
+    if(!drag||!drag.moved)return;
+    var target=cards().find(function(card){var r=card.getBoundingClientRect();return drag.y>=r.top&&drag.y<=r.bottom;});
+    if(target&&target!==drag.card){
+      var box=target.getBoundingClientRect();
+      list.insertBefore(drag.card,drag.y<box.top+box.height/2?target:target.nextSibling);renumber();
+    }
+  }
+  function autoScroll(){
+    if(!drag||!drag.moved)return;
+    var edge=60,step=drag.y<edge?-12:drag.y>window.innerHeight-edge?12:0;
+    if(step){window.scrollBy(0,step);placeAtPointer();}
+    scrollFrame=requestAnimationFrame(autoScroll);
+  }
+  list.addEventListener('pointerdown',function(e){
+    var handle=e.target.closest('.day-todo-drag');
+    if(!handle||orderSaving||drag||e.button!==0)return;
+    e.preventDefault();handle.focus();
+    drag={card:handle.closest('[data-todo-id]'),handle:handle,id:e.pointerId,y:e.clientY,startY:e.clientY,before:cards(),moved:false};
+    list.setPointerCapture(e.pointerId);
+  });
+  list.addEventListener('pointermove',function(e){
+    if(!drag||drag.id!==e.pointerId)return;
+    drag.y=e.clientY;
+    if(!drag.moved&&Math.abs(drag.y-drag.startY)>5){
+      drag.moved=true;drag.card.classList.add('is-dragging');scrollFrame=requestAnimationFrame(autoScroll);
+    }
+    placeAtPointer();
+  });
+  function finishDrag(e,cancelled){
+    if(!drag||drag.id!==e.pointerId)return;
+    var currentDrag=drag;drag=null;cancelAnimationFrame(scrollFrame);
+    currentDrag.card.classList.remove('is-dragging');
+    if(list.hasPointerCapture(e.pointerId))list.releasePointerCapture(e.pointerId);
+    if(cancelled){currentDrag.before.forEach(function(card){list.appendChild(card);});renumber();}
+    else if(currentDrag.moved)saveOrder(currentDrag.before);
+  }
+  list.addEventListener('pointerup',function(e){finishDrag(e,false);});
+  list.addEventListener('pointercancel',function(e){finishDrag(e,true);});
+  list.addEventListener('lostpointercapture',function(e){finishDrag(e,true);});
+  list.addEventListener('keydown',function(e){
+    var handle=e.target.closest('.day-todo-drag');
+    if(!handle||orderSaving||drag||!['ArrowUp','ArrowDown'].includes(e.key))return;
+    e.preventDefault();var before=cards(),card=handle.closest('[data-todo-id]'),i=before.indexOf(card);
+    if(e.key==='ArrowUp'&&i>0)list.insertBefore(card,before[i-1]);
+    else if(e.key==='ArrowDown'&&i<before.length-1)list.insertBefore(card,before[i+1].nextSibling);
+    renumber();handle.focus();saveOrder(before,handle);
+  });
 })();

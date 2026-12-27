@@ -13362,3 +13362,22 @@ button.partner-open-price-save svg {
 .work-allocation-row label { display:flex; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere; }
 .work-allocation-row input[type=checkbox] { width:16px !important; height:16px; flex:none; }
 .work-allocation-row > input { width:100%; min-width:0; }
+
+/* Personal to-do order and status colors. */
+.day-todo-card.status-pending { background:#f0f2f4; border-color:#aab3bc; }
+.day-todo-card.status-accepted { background:#fff5da; border-color:var(--brass); }
+.day-todo-card.status-in_progress { background:#f3e7d2; border-color:var(--brass-strong); }
+.day-todo-card.status-done { background:#e5f2e9; border-color:var(--success); }
+.day-todo-card.status-rejected { background:#fbe9e5; border-color:var(--danger); }
+.day-todo-drag { flex:none; width:30px; min-height:36px; padding:2px; margin:0; border:0; background:transparent; color:var(--muted); box-shadow:none; cursor:grab; touch-action:none; user-select:none; font-size:26px; }
+.day-todo-drag:hover { background:rgba(0,0,0,.06); }
+.day-todo-drag:focus-visible { outline:2px solid var(--brass-strong); outline-offset:2px; }
+.day-todo-drag:active { cursor:grabbing; }
+.day-todo-number { flex:none; min-width:1.6em; text-align:center; font-weight:700; font-variant-numeric:tabular-nums; }
+.day-todo-card.is-dragging { outline:2px solid var(--brass-strong); box-shadow:0 6px 18px rgba(0,0,0,.15); opacity:.8; }
+#dayTodoOrderNotice:empty { display:none; }
+@media (max-width:640px) {
+ .day-todo-card { gap:8px; }
+ .day-todo-card > div { flex-basis:calc(100% - 80px); }
+ .day-todo-status { margin-left:0; flex:1; min-width:130px; }
+}
