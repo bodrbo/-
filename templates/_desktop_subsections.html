@@ -57,6 +57,7 @@
     {% if not is_demo_tenant %}
     <nav class="sub-tabs" data-default-section="settings" aria-label="Подразделы настроек">
       {{ item('settings.index', 'Общие настройки') }}
+      {{ item('settings.notifications', 'Уведомления') }}
       {{ item('software_requests.index', 'Заявки на доработку софта') }}
       {{ item('db_backup.index', 'Резервные копии') }}
     </nav>

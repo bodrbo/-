@@ -38,6 +38,7 @@
 
 <main class="wrap software-requests-page">
   <nav data-default-section="settings" class="sub-tabs software-settings-tabs" aria-label="Разделы настроек">
+    <a href="{{ url_for('settings.notifications') }}">Уведомления</a>
     <a href="{{ url_for('settings.index') }}">Общие настройки</a>
     <a href="{{ url_for('software_requests.index') }}" class="active">Заявки на доработку софта</a>
     <a href="{{ url_for('db_backup.index') }}">Резервные копии</a>

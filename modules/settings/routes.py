@@ -76,4 +76,25 @@ def create_blueprint(get_db, admin_login_required):
         session["settings_notice"] = "Настройки сохранены."
         return redirect(url_for("settings.index"))
 
+    @blueprint.route("/settings/notifications", methods=["GET", "POST"])
+    @admin_login_required
+    def notifications():
+        from modules.notifications.order_alerts import ALERTS, setting_key
+        db = get_db()
+        if request.method == "POST":
+            now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+            for kind, _label in ALERTS:
+                repository.set_value(db, setting_key(kind),
+                                     "1" if request.form.get(kind) == "1" else "0", now)
+            db.commit()
+            session["settings_notice"] = "Настройки уведомлений сохранены."
+            return redirect(url_for("settings.notifications"))
+        return render_template(
+            "settings_notifications.html", active_page="settings",
+            alerts=[{"kind": kind, "label": label,
+                     "enabled": repository.get_value(db, setting_key(kind)) == "1"}
+                    for kind, label in ALERTS],
+            notice=session.pop("settings_notice", None),
+        )
+
     return blueprint

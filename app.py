@@ -349,7 +349,7 @@ BACKUP_OFFSITE = configured_backup_offsite(os.environ.get("YANDEX_DISK_TOKEN"), 
 # Bump when an additive schema migration is introduced. Demo sessions keep
 # their own SQLite files, so unlike the shared database they need an explicit
 # signal to run init_db() again after a deploy.
-DEMO_TENANT_SCHEMA_REVISION = "2026-12-26-todo-order"
+DEMO_TENANT_SCHEMA_REVISION = "2026-12-28-order-notification-settings"
 
 
 def _bounded_env_int(name, default, minimum, maximum):
@@ -4303,6 +4303,8 @@ def init_db(db_path=None, include_bootstrap_data=True):
     )
     from modules.order_events.schema import migrate_tuning_notes
     migrate_tuning_notes(conn)
+    from modules.notifications.order_alerts import init_schema as init_order_alerts
+    init_order_alerts(conn)
     conn.commit()
     conn.close()
 
@@ -26530,6 +26532,20 @@ app.register_blueprint(tuning_recommendations.create_blueprint(get_db, admin_log
 
 from modules.tuning_product_picker import create_blueprint as create_product_picker_blueprint
 app.register_blueprint(create_product_picker_blueprint(get_db, admin_login_required, _recompute_order_totals, SUPPLY_COST_UNITS))
+
+
+@app.after_request
+def send_order_alerts(response):
+    # Only flush committed work from this request's own database (including demos).
+    db = g.get("db")
+    if db is not None and response.status_code < 400:
+        try:
+            from modules.notifications.order_alerts import send_pending
+            send_pending(db, send_telegram_notification)
+        except Exception:
+            app.logger.exception("Could not dispatch order notifications")
+    return response
+
 
 init_db()
 
