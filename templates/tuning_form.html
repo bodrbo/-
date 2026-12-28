@@ -295,10 +295,15 @@
       <span class="v tabular">{{ remaining|money }} ₽</span>
       <span class="d">Оплачено {{ paid_amount|money }} ₽</span>
     </div>
+    <div class="hero-card">
+      <span class="k">К возврату</span>
+      <span class="v tabular" id="tuning-refund-due">{{ refund_due|money(2) }} ₽</span>
+      <span class="d">Переплата по заказу</span>
+    </div>
   </div>
   <div class="split-bar" aria-hidden="true">
     {% if edit_order.total > 0 %}
-    <span style="width:{{ (paid_amount / edit_order.total * 100)|round(1) }}%; background:var(--success);"></span>
+    <span style="width:{{ ([paid_amount / edit_order.total * 100, 100]|min)|round(1) }}%; background:var(--success);"></span>
     <span style="width:{{ (remaining / edit_order.total * 100)|round(1) }}%; background:var(--ink-soft);"></span>
     {% endif %}
   </div>

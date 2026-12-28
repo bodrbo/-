@@ -67,6 +67,23 @@ class TuningRemovedWorkTotalsTests(unittest.TestCase):
         item_id = self.item_ids()[1]
         return self.client.post(f"/tuning/{order_id}/item/{item_id}/status", data={"status": "removed"})
 
+    def test_refund_due_appears_after_paid_work_is_removed(self):
+        order_id = self.make_order(discount=("percent", "10"))
+        with application_module.app.app_context():
+            db = application_module.get_db()
+            db.execute(
+                "INSERT INTO tuning_payments (order_id, amount, paid_at, created_at) VALUES (?, ?, ?, ?)",
+                (order_id, 7200, "2026-09-10", "2026-09-10"),
+            )
+            db.commit()
+
+        def page():
+            return self.client.get(f"/tuning/edit/{order_id}").get_data(as_text=True)
+
+        self.assertIn('id="tuning-refund-due">0,00 ₽', page())
+        self.remove_second_work(order_id)
+        self.assertIn('id="tuning-refund-due">2\u00a0700,00 ₽', page())
+
     def test_taking_a_work_off_lowers_the_order_total(self):
         order_id = self.make_order()
         self.assertEqual(self.order()["total"], 8000)
@@ -77,7 +94,7 @@ class TuningRemovedWorkTotalsTests(unittest.TestCase):
     def test_the_sums_under_the_list_of_works_skip_the_removed_work(self):
         order_id = self.make_order()
         self.remove_second_work(order_id)
-        page = self.client.get(f"/tuning/edit/{order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{order_id}/edit-fields").get_data(as_text=True)
         rows = page.split('class="work-row')[1:]
         flags = [("data-removed=\"1\"" in row.split(">")[0] + ">" + row.split(">")[1]) for row in rows[:2]]
         self.assertEqual(flags, [False, True])
@@ -117,7 +134,7 @@ class TuningRemovedWorkTotalsTests(unittest.TestCase):
         item_id = self.item_ids()[1]
         self.client.post(f"/tuning/{order_id}/item/{item_id}/status", data={"status": "approved"})
         self.assertEqual(self.order()["total"], 8000)
-        page = self.client.get(f"/tuning/edit/{order_id}").get_data(as_text=True)
+        page = self.client.get(f"/tuning/{order_id}/edit-fields").get_data(as_text=True)
         self.assertNotIn("work-row-removed", page.split('id="work-container"')[1].split("</form>")[0].split("<template")[0])
 
 

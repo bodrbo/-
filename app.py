@@ -13778,6 +13778,7 @@ def edit_tuning_order(order_id):
             active_page="tuning", sub_page=tuning_sub_page,
             today=dt.date.today().isoformat(),
             payments=payments, paid_amount=paid_amount, remaining=remaining,
+            refund_due=max(0.0, round(paid_amount - order["total"], 2)),
             order_statuses=ORDER_STATUSES, work_statuses=WORK_STATUSES,
             yookassa_payments=yookassa_payments, yookassa_configured=yookassa_configured(),
             yookassa_error=session.pop("yookassa_error", None),
