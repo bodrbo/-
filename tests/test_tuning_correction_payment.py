@@ -101,6 +101,40 @@ class TuningCorrectionPaymentTests(unittest.TestCase):
             response = self.client.post(f"/tuning/{self.order_id}/pay", data=data)
         return response, post
 
+    def test_manual_refunds_reduce_overpayment_without_a_sale_receipt(self):
+        self.pay(amount="12500", fiscalize_shown="1")
+        response, post = self.pay(
+            amount="1000,25", payment_type="REFUND", fiscalize="1", is_correction="1",
+            payment_date="2026-09-11",
+        )
+        self.assertTrue(response.headers["Location"].endswith("#payments"))
+        post.assert_not_called()
+        refund = self.payments()[-1]
+        self.assertEqual((refund["payment_type"], refund["amount"]), ("REFUND", -1000.25))
+        self.assertEqual((refund["no_receipt"], refund["is_correction"]), (1, 0))
+        self.assertEqual(refund["paid_at"][:10], "2026-09-11")
+
+        def page():
+            return self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True)
+
+        html = page()
+        self.assertIn('id="tuning-refund-due">1\u00a0499,75 ₽', html)
+        self.assertIn(">Возврат</td>", html)
+        self.pay(amount="1499,75", payment_type="REFUND")
+        self.assertIn('id="tuning-refund-due">0,00 ₽', page())
+
+        self.client.post(f"/tuning/{self.order_id}/pay/{refund['id']}/delete")
+        self.assertIn('id="tuning-refund-due">1\u00a0000,25 ₽', page())
+
+    def test_invalid_refund_amount_is_not_recorded(self):
+        for amount in ("-10", "0", "nan", "inf", "0.001", "text"):
+            response, post = self.pay(amount=amount, payment_type="REFUND")
+            self.assertTrue(response.headers["Location"].endswith("#payments"))
+            post.assert_not_called()
+        self.assertEqual(self.payments(), [])
+        page = self.client.get(f"/tuning/edit/{self.order_id}").get_data(as_text=True)
+        self.assertIn("Введите сумму возврата больше нуля", page)
+
     def test_a_correction_payment_is_recorded_on_its_date_and_sent_as_a_correction_receipt(self):
         response, post = self.pay(is_correction="1", payment_date="2026-08-15")
         self.assertEqual(response.status_code, 302)

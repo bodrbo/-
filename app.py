@@ -13797,6 +13797,7 @@ def edit_tuning_order(order_id):
             video_error=session.pop("tuning_video_error", None),
             video_notice=session.pop("tuning_video_notice", None),
             payment_error=session.pop("tuning_payment_error", None),
+            refund_notice=session.pop("tuning_refund_notice", False),
             today_iso=dt.date.today().isoformat(),
             assign_pending=_pop_assign_pending(order_id),
             assign_notice=session.pop("tuning_assign_notice", None),
@@ -15757,19 +15758,27 @@ def add_tuning_payment(order_id):
 
     amount_raw = request.form.get("amount", "").strip().replace(",", ".")
     payment_type = request.form.get("payment_type", "").strip().upper()
-    if payment_type not in ("CASH", "CARD"):
+    is_refund = payment_type == "REFUND"
+    if payment_type not in ("CASH", "CARD", "REFUND"):
         payment_type = None
     try:
         amount = float(amount_raw)
     except ValueError:
         amount = None
+    if is_refund and (
+        amount is None or not math.isfinite(amount) or amount <= 0 or round(amount, 2) != amount
+    ):
+        session["tuning_payment_error"] = "Введите сумму возврата больше нуля с точностью до копеек."
+        return redirect(url_for("edit_tuning_order", order_id=order_id) + "#payments")
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     paid_at = now
     correction_date = None
     # "Пробить чек": unchecked = the payment is only recorded. A form that
     # doesn't carry the checkbox at all (an old page still open in a tab)
     # keeps the previous behaviour and punches the receipt.
-    punch_receipt = bool(request.form.get("fiscalize")) or "fiscalize_shown" not in request.form
+    punch_receipt = not is_refund and (
+        bool(request.form.get("fiscalize")) or "fiscalize_shown" not in request.form
+    )
     if punch_receipt and request.form.get("is_correction"):
         correction_date = _parse_correction_payment_date(request.form.get("payment_date"))
         if correction_date is None:
@@ -15788,12 +15797,12 @@ def add_tuning_payment(order_id):
             return redirect(url_for("edit_tuning_order", order_id=order_id) + "#payments")
         if manual_date != dt.date.today().isoformat():
             paid_at = f"{manual_date} 12:00"
-    if amount is not None and amount > 0:
+    if amount is not None and math.isfinite(amount) and amount > 0:
         cur = db.execute(
             "INSERT INTO tuning_payments "
             "(order_id, amount, paid_at, created_at, project_id, payment_type, is_correction, no_receipt) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (order_id, amount, paid_at, now, _project_id_for_tuning_order(db, order_id),
+            (order_id, -amount if is_refund else amount, paid_at, now, _project_id_for_tuning_order(db, order_id),
              payment_type, 1 if correction_date else 0, 0 if punch_receipt else 1),
         )
         db.commit()
@@ -15801,7 +15810,10 @@ def add_tuning_payment(order_id):
             _modulkassa_fiscalize_payment(
                 db, order, cur.lastrowid, amount, payment_type, correction_date=correction_date
             )
-    return redirect(url_for("edit_tuning_order", order_id=order_id))
+    if is_refund:
+        session["tuning_refund_notice"] = True
+    anchor = "#payments" if is_refund else ""
+    return redirect(url_for("edit_tuning_order", order_id=order_id) + anchor)
 
 
 def _parse_correction_payment_date(raw):
@@ -15854,7 +15866,7 @@ def retry_modulkassa_receipt(order_id, payment_id):
     payment = db.execute(
         "SELECT * FROM tuning_payments WHERE id = ? AND order_id = ?", (payment_id, order_id)
     ).fetchone()
-    if order is not None and payment is not None and payment["payment_type"] and not payment["no_receipt"]:
+    if order is not None and payment is not None and payment["payment_type"] in ("CASH", "CARD") and not payment["no_receipt"]:
         _modulkassa_fiscalize_payment(
             db, order, payment_id, payment["amount"], payment["payment_type"],
             correction_date=payment["paid_at"][:10] if payment["is_correction"] else None,

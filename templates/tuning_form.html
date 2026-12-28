@@ -303,8 +303,8 @@
   </div>
   <div class="split-bar" aria-hidden="true">
     {% if edit_order.total > 0 %}
-    <span style="width:{{ ([paid_amount / edit_order.total * 100, 100]|min)|round(1) }}%; background:var(--success);"></span>
-    <span style="width:{{ (remaining / edit_order.total * 100)|round(1) }}%; background:var(--ink-soft);"></span>
+    <span style="width:{{ ([[paid_amount / edit_order.total * 100, 100]|min, 0]|max)|round(1) }}%; background:var(--success);"></span>
+    <span style="width:{{ ([remaining / edit_order.total * 100, 100]|min)|round(1) }}%; background:var(--ink-soft);"></span>
     {% endif %}
   </div>
   <div class="split-legend">
@@ -558,23 +558,25 @@
     </div>
   </details>
 
-  <details class="panel collapsible-panel" id="payments">
+  <details class="panel collapsible-panel" id="payments"{% if payment_error or refund_notice %} open{% endif %}>
     <summary><span>Платежи по заказу</span><span class="chev" aria-hidden="true"></span></summary>
     <div class="collapsible-body">
+    {% if refund_notice %}<div class="alert alert-success" role="status">Возврат записан.</div>{% endif %}
     {% if payment_error %}
     <div class="alert" role="alert">{{ payment_error }}</div>
     {% endif %}
     <form action="{{ url_for('add_tuning_payment', order_id=edit_order.id) }}" method="post" class="entry-form" id="paymentForm">
       <div class="field field-narrow field-fixed">
-        <label for="amount">Сумма платежа, ₽</label>
+        <label for="amount" id="paymentAmountLabel">Сумма платежа, ₽</label>
         <input type="text" inputmode="decimal" id="amount" name="amount" required>
       </div>
       <div class="field field-narrow">
-        <label for="payment_type">Способ оплаты</label>
+        <label for="payment_type">Тип платежа</label>
         <select id="payment_type" name="payment_type" required>
           <option value="" disabled selected>Выберите способ</option>
           <option value="CASH">Наличные</option>
           <option value="CARD">Безналичный</option>
+          <option value="REFUND">Возврат</option>
         </select>
       </div>
       <div class="field field-checkbox">
@@ -591,13 +593,14 @@
         </label>
       </div>
       <div class="field field-narrow" id="paymentDateField" hidden>
-        <label for="payment_date">Дата платежа</label>
+        <label for="payment_date" id="paymentDateLabel">Дата платежа</label>
         <input type="date" id="payment_date" name="payment_date" max="{{ today_iso }}">
       </div>
       <div class="field field-submit">
-        <button type="submit">Записать платёж</button>
+        <button type="submit" id="paymentSubmit">Записать платёж</button>
       </div>
     </form>
+    <p class="hint" id="refundRecordHint" hidden>Записывает уже выполненный возврат. Деньги и кассовый чек из этой формы не отправляются.</p>
     {% if modulkassa_configured %}
     <p class="hint">Способ оплаты нужен, чтобы автоматически пробить кассовый чек через МодульКассу. Если снять галочку «Пробить чек», платёж только запишется — без чека, и можно указать его дату (старые платежи). «Чек коррекции» — для платежа, который уже был принят, но чек по нему не пробили: платёж запишется указанной датой, а чек уйдёт как чек коррекции.</p>
     {% endif %}
@@ -607,20 +610,31 @@
         var punch = document.getElementById('fiscalize');
         var field = document.getElementById('paymentDateField');
         var date = document.getElementById('payment_date');
-        if (!box || !field || !date) return;
+        var type = document.getElementById('payment_type');
+        if (!box || !field || !date || !type) return;
         function sync() {
+          var refund = type.value === 'REFUND';
+          punch.disabled = refund;
+          punch.closest('.field').hidden = refund;
+          box.closest('.field').hidden = refund;
+          document.getElementById('paymentAmountLabel').textContent = refund ? 'Сумма возврата, ₽' : 'Сумма платежа, ₽';
+          document.getElementById('paymentDateLabel').textContent = refund ? 'Дата возврата' : 'Дата платежа';
+          document.getElementById('paymentSubmit').textContent = refund ? 'Записать возврат' : 'Записать платёж';
+          document.getElementById('refundRecordHint').hidden = !refund;
           // a correction receipt only exists together with a receipt
           if (punch) {
-            if (!punch.checked) box.checked = false;
-            box.disabled = !punch.checked;
+            if (refund || !punch.checked) box.checked = false;
+            box.disabled = refund || !punch.checked;
           }
           // the date is typed for a correction receipt and for an old payment
           // recorded without a receipt (then it is optional: empty = today)
-          var manual = punch && !punch.checked;
+          var manual = refund || !punch.checked;
           field.hidden = !(box.checked || manual);
+          date.disabled = field.hidden;
           date.required = box.checked;
           if (field.hidden) date.value = '';
         }
+        type.addEventListener('change', sync);
         box.addEventListener('change', sync);
         if (punch) punch.addEventListener('change', sync);
         sync();
@@ -631,14 +645,14 @@
     <div class="table-scroll">
       <table class="records">
         <thead>
-          <tr><th>Дата</th><th>Сумма</th><th>Способ</th><th>Чек</th><th></th></tr>
+          <tr><th>Дата</th><th>Сумма</th><th>Тип</th><th>Чек</th><th></th></tr>
         </thead>
         <tbody>
           {% for p in payments %}
           <tr>
             <td class="muted">{{ p.paid_at[:10]|ru_date }}</td>
-            <td class="amount">{{ p.amount|money }}{% if p.is_correction %} <span class="status-badge status-pending">Чек коррекции</span>{% endif %}</td>
-            <td class="muted">{{ 'Наличные' if p.payment_type == 'CASH' else ('Безналичный' if p.payment_type == 'CARD' else ('Онлайн (ЮKassa)' if p.is_online else '—')) }}</td>
+            <td class="amount">{{ p.amount|money(2 if p.payment_type == 'REFUND' else 0) }}{% if p.is_correction %} <span class="status-badge status-pending">Чек коррекции</span>{% endif %}</td>
+            <td class="muted">{{ 'Возврат' if p.payment_type == 'REFUND' else 'Наличные' if p.payment_type == 'CASH' else ('Безналичный' if p.payment_type == 'CARD' else ('Онлайн (ЮKassa)' if p.is_online else '—')) }}</td>
             <td>
               {% if p.receipt_status %}
               <span class="status-badge status-{{ p.receipt_status|mk_status_css }}"

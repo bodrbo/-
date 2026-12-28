@@ -13381,3 +13381,5 @@ button.partner-open-price-save svg {
  .day-todo-card > div { flex-basis:calc(100% - 80px); }
  .day-todo-status { margin-left:0; flex:1; min-width:130px; }
 }
+
+#paymentForm .field[hidden] { display: none; }
